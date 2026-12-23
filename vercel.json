@@ -5,11 +5,5 @@
       "includeFiles": "frontend/**",
       "excludeFiles": "{tests/**,scripts/**,uploads/**,frontend/uploads/**,**/*.db,**/*.db-shm,**/*.db-wal,*.bat,README.md}"
     }
-  },
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/api/index.py"
-    }
-  ]
+  }
 }
