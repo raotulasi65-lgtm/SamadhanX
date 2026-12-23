@@ -96,6 +96,40 @@ CLEAN_REGION_NAMES = {
     "WEST": ("West Zone", "Tirupati", "Andhra Pradesh"),
 }
 
+CORE_REGIONS = [
+    ("NORTH", "North Zone", "Visakhapatnam", "Andhra Pradesh", "Zone-A", 17.6868, 83.2185),
+    ("SOUTH", "South Zone", "NTR (Vijayawada)", "Andhra Pradesh", "Zone-B", 16.5062, 80.6480),
+    ("EAST", "East Zone", "Guntur", "Andhra Pradesh", "Zone-C", 16.3067, 80.4365),
+    ("WEST", "West Zone", "Tirupati", "Andhra Pradesh", "Zone-D", 13.6288, 79.4192),
+]
+
+CORE_DEPARTMENTS = [
+    ("ROADS", "Roads and Public Works Department", "Maintenance of public roads, potholes, footpaths, and street surfaces.", "roads@samadhanx.demo", "1800-000-0101", 7),
+    ("WATER", "Water Supply Department", "Potable drinking water supply, pipelines, overhead tanks, and leakages.", "water@samadhanx.demo", "1800-000-0102", 5),
+    ("ELECTRICITY", "Electrical Department", "Electricity outages, fallen wires, transformers, and voltage issues.", "power@samadhanx.demo", "1800-000-0103", 3),
+    ("SANITATION", "Municipal and Sanitation Department", "Garbage collection, street sweeping, solid waste bins, and cleanliness.", "sanitation@samadhanx.demo", "1800-000-0104", 3),
+    ("DRAINAGE", "Drainage and Sewerage Department", "Stormwater drains, sewer blockages, manholes, and waterlogging.", "drainage@samadhanx.demo", "1800-000-0105", 5),
+    ("LIGHTING", "Street Lighting Department", "Public streetlights, dark lanes, timers, and lamp pole repairs.", "lighting@samadhanx.demo", "1800-000-0106", 4),
+    ("HEALTH", "Health Department", "Community clinics, mosquito fogging, sanitation health hazards.", "health@samadhanx.demo", "1800-000-0107", 5),
+    ("TRANSPORT", "Public Transport Department", "Bus stops, commuter facilities, and local transit issues.", "transport@samadhanx.demo", "1800-000-0108", 7),
+    ("SERVICES", "Citizen Services Department", "Delays in certificates, pensions, ration cards, and queues.", "services@samadhanx.demo", "1800-000-0109", 10),
+    ("INFRA", "Public Infrastructure Department", "Community parks, public libraries, schools, walls, and bridges.", "infra@samadhanx.demo", "1800-000-0110", 10),
+]
+
+CORE_CATEGORIES = [
+    ("ROADS_POTHOLES", "Roads and Potholes", "Damaged roads, potholes, broken asphalt, uneven footpaths", "ROADS", "High", 7, ["road damaged big pothole asphalt broken accident risk"]),
+    ("WATER_SUPPLY", "Water Supply", "No drinking water, pipeline leak, low pressure, dirty tap water", "WATER", "High", 5, ["no drinking water supply pipeline leakage tap water dirty low pressure"]),
+    ("ELECTRICITY", "Electricity", "Power cut, fallen live wire, sparking transformer, voltage fluctuation", "ELECTRICITY", "Urgent", 3, ["power cut electricity outage transformer spark fallen electric wire voltage"]),
+    ("SANITATION", "Sanitation and Waste Management", "Garbage pile, overflowing dustbin, waste not collected, dirty street", "SANITATION", "Medium", 3, ["garbage pile not collected overflowing dustbin waste sanitation sweeping"]),
+    ("DRAINAGE", "Drainage and Sewage", "Blocked drain, overflowing sewage, open manhole, waterlogging", "DRAINAGE", "High", 5, ["drainage blocked sewage overflow open manhole dirty waterlogging gutter"]),
+    ("STREETLIGHTS", "Streetlights", "Streetlight not working, dark road at night, broken lamp pole", "LIGHTING", "Medium", 4, ["streetlights not working lamp broken dark lane unsafe at night"]),
+    ("PUBLIC_HEALTH", "Public Health Services", "Mosquito breeding, fogging needed, clinic medicine shortage", "HEALTH", "High", 5, ["mosquito fogging dengue clinic medicine doctor shortage health hazard"]),
+    ("PUBLIC_TRANSPORT", "Public Transport", "Bus stop shelter broken, irregular buses, commuter issue", "TRANSPORT", "Low", 7, ["bus stop broken irregular public transport bus delay commuter shelter"]),
+    ("GOV_DELAYS", "Government Service Delays", "Pending certificate, pension delay, ration card issue", "SERVICES", "Medium", 10, ["certificate delayed pension not received ration card application pending"]),
+    ("PUBLIC_INFRA", "Public Infrastructure", "Park maintenance, damaged library, school wall, bridge crack", "INFRA", "Medium", 10, ["public park damaged community building wall crack bridge school maintenance"]),
+    ("OTHER", "Other / Unclassified", "Unclear, miscellaneous, or unclassified civic grievance requiring human review", None, "Low", 7, ["other miscellaneous unclear general query feedback"]),
+]
+
 # Dedicated officer accounts for the 5 major departments
 FIVE_DEPT_OFFICERS = [
     ("water.officer@samadhanx.gov", "9000100001", "Lakshmi Narayana", "OFF-WT-01", "Assistant Executive Engineer", "WATER", "NORTH"),
@@ -358,10 +392,55 @@ def _ensure_reference_data(db: Session) -> None:
             )
         db.flush()
 
-    # Only run department/location bootstrap if core departments exist (avoid interfering with empty fresh DB before seed_db)
+    # Bootstrap core regions, departments, and categories on an empty fresh database (e.g., Vercel/Supabase)
+    if db.query(Region).count() == 0:
+        for code, name, dist, state, zone, lat, lng in CORE_REGIONS:
+            db.add(
+                Region(
+                    code=code,
+                    name=name,
+                    district=dist,
+                    state=state,
+                    zone=zone,
+                    center_lat=lat,
+                    center_lng=lng,
+                    is_active=True,
+                )
+            )
+        db.flush()
+
     existing_depts = {d.code: d for d in db.query(Department).all()}
     if not existing_depts:
-        return
+        for code, name, desc, email, phone, sla in CORE_DEPARTMENTS:
+            d = Department(
+                code=code,
+                name=name,
+                description=desc,
+                contact_email=email,
+                contact_phone=phone,
+                sla_days=sla,
+                is_active=True,
+            )
+            db.add(d)
+            db.flush()
+            existing_depts[code] = d
+
+    if db.query(ComplaintCategory).count() == 0:
+        for code, name, desc, dept_code, pri, sla, examples in CORE_CATEGORIES:
+            dept = existing_depts.get(dept_code) if dept_code else None
+            db.add(
+                ComplaintCategory(
+                    code=code,
+                    name=name,
+                    description=desc,
+                    department_id=dept.id if dept else None,
+                    default_priority=pri,
+                    sla_days=sla,
+                    semantic_examples=json.dumps(examples, ensure_ascii=False),
+                    is_active=True,
+                )
+            )
+        db.flush()
 
     # 0. Remove "(Demo)" suffixes cleanly from departments and regions
     for code, clean_name in CLEAN_DEPARTMENT_NAMES.items():
