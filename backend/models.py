@@ -175,6 +175,10 @@ class CitizenProfile(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
     region_id = Column(Integer, ForeignKey("regions.id", ondelete="SET NULL"), nullable=True)
+    state_name = Column(String(120), nullable=True)
+    district_id = Column(Integer, ForeignKey("districts.id", ondelete="SET NULL"), nullable=True)
+    mandal_id = Column(Integer, ForeignKey("mandals.id", ondelete="SET NULL"), nullable=True)
+    village_id = Column(Integer, ForeignKey("villages.id", ondelete="SET NULL"), nullable=True)
     address = Column(Text, nullable=True)
     ward_number = Column(String(50), nullable=True)
     pincode = Column(String(12), nullable=True)
@@ -182,6 +186,9 @@ class CitizenProfile(Base):
 
     user = relationship("User", back_populates="citizen_profile")
     region = relationship("Region")
+    district = relationship("District")
+    mandal = relationship("Mandal")
+    village = relationship("Village")
 
 
 class OfficerProfile(Base):

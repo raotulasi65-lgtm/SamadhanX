@@ -154,6 +154,64 @@
   font-size: 0.88rem;
 }
 
+.mobile-only-nav {
+  display: none;
+}
+
+/* Password Visibility Field */
+.pw-field-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pw-field-wrap .form-control {
+  padding-right: 4.2rem;
+}
+
+.pw-toggle-btn {
+  position: absolute;
+  right: 0.45rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--navy-700);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.22rem 0.5rem;
+  cursor: pointer;
+}
+
+.pw-toggle-btn:hover {
+  background: var(--navy-50);
+}
+
+/* Primary Region Cascading Box */
+.region-selector-box {
+  background: var(--navy-50);
+  border: 1px solid #c5d4e8;
+  border-radius: var(--radius-md);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.region-selector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.region-loading-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--navy-700);
+}
+
 /* Breadcrumbs */
 .breadcrumbs {
   background: var(--white);
@@ -827,7 +885,10 @@ details.faq-item p {
 
 @media (max-width: 720px) {
   .brand-bar { flex-wrap: wrap; }
+  .header-actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+  .primary-nav .container { flex-direction: column; align-items: flex-start; padding-top: 0.4rem; padding-bottom: 0.4rem; }
   .mobile-menu-btn { display: inline-flex; }
+  .mobile-only-nav { display: block; }
   .nav-links {
     display: none;
     flex-direction: column;

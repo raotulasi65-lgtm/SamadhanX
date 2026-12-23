@@ -70,12 +70,18 @@ const SMX_LAYOUT = (() => {
     const header = document.getElementById('smx-header');
     if (!header) return;
 
+    const mobileAuthNav = user
+      ? `<li class="mobile-only-nav"><a href="${dashUrl}" data-i18n="btn_dashboard">${_tr('btn_dashboard', 'My Dashboard')}</a></li>`
+      : `<li class="mobile-only-nav"><a href="/login" data-i18n="btn_login" class="${activePath === '/login' ? 'active' : ''}">${_tr('btn_login', 'Login')}</a></li>
+         <li class="mobile-only-nav"><a href="/register" data-i18n="btn_register" class="${activePath === '/register' ? 'active' : ''}">${_tr('btn_register', 'Register')}</a></li>`;
+
     const primaryNavHtml = showPrimaryNav ? `
         <nav class="primary-nav" aria-label="Main navigation">
           <div class="container">
             <button type="button" class="mobile-menu-btn" id="smx-mobile-menu" aria-expanded="false">☰ Menu</button>
             <ul class="nav-links" id="smx-nav-links">
               ${navItems.map(([href, label, key]) => `<li><a href="${href}" data-i18n="${key}" class="${activePath === href ? 'active' : ''}">${label}</a></li>`).join('')}
+              ${mobileAuthNav}
             </ul>
           </div>
         </nav>` : '';

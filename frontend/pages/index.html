@@ -23,6 +23,8 @@
           <div class="flex gap-2 flex-wrap">
             <a href="/citizen/submit" class="btn btn-saffron" data-i18n="raise_complaint">Submit a Complaint</a>
             <a href="/track" class="btn btn-outline-light" data-i18n="nav_track">Track Complaint</a>
+            <a href="/login" class="btn btn-outline-light" id="hero-login-btn" data-i18n="btn_login">Login</a>
+            <a href="/register" class="btn btn-outline-light" id="hero-register-btn" data-i18n="btn_register">Register</a>
           </div>
         </div>
         <div class="hero-panel">
@@ -113,6 +115,21 @@
     SMX_LAYOUT.renderPublicHeader('/');
     SMX_LAYOUT.renderPublicFooter();
     SMX_I18N.applyTranslations();
+
+    (() => {
+      const user = SMX_API.getUser();
+      if (user) {
+        const dash = user.role === 'admin' ? '/admin/dashboard' : user.role === 'officer' ? '/officer/dashboard' : '/citizen/dashboard';
+        const loginBtn = document.getElementById('hero-login-btn');
+        const regBtn = document.getElementById('hero-register-btn');
+        if (loginBtn) {
+          loginBtn.href = dash;
+          loginBtn.textContent = 'My Dashboard';
+          loginBtn.setAttribute('data-i18n', 'btn_dashboard');
+        }
+        if (regBtn) regBtn.classList.add('hidden');
+      }
+    })();
 
     (async () => {
       try {

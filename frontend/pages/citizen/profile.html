@@ -34,7 +34,34 @@
                 <option value="bn">Bengali (বাংলা)</option>
               </select>
             </div>
-            <div class="form-group"><label class="form-label" for="p-region">Region</label><select id="p-region" class="form-control"></select></div>
+            <div class="region-selector-box" style="margin-top:0.5rem;">
+              <div class="region-selector-header">
+                <strong style="font-size:0.9rem;">Primary Region</strong>
+                <span id="p-region-badge" class="badge badge-gray">Loading…</span>
+              </div>
+              <div id="p-loc-loading" class="region-loading-note hidden"></div>
+              <div id="p-loc-error" class="alert alert-danger hidden"></div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="p-state">State</label>
+                  <select id="p-state" class="form-control"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="p-district">District</label>
+                  <select id="p-district" class="form-control" disabled></select>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label" for="p-mandal">Mandal / Municipality</label>
+                  <select id="p-mandal" class="form-control" disabled></select>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label" for="p-village">Village / Locality</label>
+                  <select id="p-village" class="form-control" disabled></select>
+                </div>
+              </div>
+            </div>
             <div class="form-group"><label class="form-label" for="p-address">Address</label><input type="text" id="p-address" class="form-control"></div>
             <button type="submit" class="btn btn-primary">Save Profile</button>
           </form>
@@ -63,27 +90,39 @@
       await SMX_LAYOUT.renderDashboardShell(user, '/citizen/profile');
       SMX_LAYOUT.renderPublicFooter();
 
-      const regions = await SMX_API.get('/api/public/regions');
-      const rsel = document.getElementById('p-region');
-      rsel.innerHTML = '<option value="">Select region</option>' + regions.map(r => `<option value="${r.id}">${SMX_UTILS.esc(r.name)}</option>`).join('');
-
       document.getElementById('p-email').value = user.email;
       document.getElementById('p-name').value = user.full_name;
       document.getElementById('p-mobile').value = user.mobile || '';
       document.getElementById('p-lang').value = user.preferred_language || 'en';
       if (user.profile) {
-        rsel.value = user.profile.region_id ? String(user.profile.region_id) : '';
         document.getElementById('p-address').value = user.profile.address || '';
       }
 
+      const locCtrl = SMX_UTILS.initCascadingLocation({
+        stateId: 'p-state',
+        districtId: 'p-district',
+        mandalId: 'p-mandal',
+        villageId: 'p-village',
+        loadingId: 'p-loc-loading',
+        errorId: 'p-loc-error',
+        regionBadgeId: 'p-region-badge',
+        defaultAndhraPradesh: false,
+        initial: user.profile || {},
+      });
+
       document.getElementById('profile-form').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const loc = locCtrl.getSelection();
         try {
           const updated = await SMX_API.put('/api/auth/profile', {
             full_name: document.getElementById('p-name').value.trim(),
             mobile: document.getElementById('p-mobile').value.trim() || null,
             preferred_language: document.getElementById('p-lang').value,
-            region_id: rsel.value ? parseInt(rsel.value, 10) : null,
+            region_id: loc.region_id,
+            state_name: loc.state_name,
+            district_id: loc.district_id,
+            mandal_id: loc.mandal_id,
+            village_id: loc.village_id,
             address: document.getElementById('p-address').value.trim() || null,
           });
           SMX_API.setSession(SMX_API.getToken(), updated);

@@ -60,6 +60,11 @@ COLUMN_ADDITIONS = [
     # department_employees
     ("department_employees", "is_available", "BOOLEAN DEFAULT 1"),
     ("department_employees", "user_id", "INTEGER"),
+    # citizen_profiles
+    ("citizen_profiles", "state_name", "VARCHAR(120)"),
+    ("citizen_profiles", "district_id", "INTEGER"),
+    ("citizen_profiles", "mandal_id", "INTEGER"),
+    ("citizen_profiles", "village_id", "INTEGER"),
     # resolution_records
     ("resolution_records", "work_completed", "TEXT"),
     ("resolution_records", "resolution_date", "DATETIME"),
@@ -244,6 +249,127 @@ LOCATION_SEED = [
         "mandals": [
             ("Tirupati Urban", [("Alipiri", "517507"), ("Korlagunta", "517501"), ("KT Road", "517501")]),
             ("Chandragiri", [("Chandragiri Town", "517101"), ("Renigunta", "517520")]),
+            ("Srikalahasti", [("Srikalahasti Town", "517644"), ("Thottambedu", "517536")]),
+        ],
+    },
+    {
+        "code": "SKL",
+        "name": "Srikakulam",
+        "state": "Andhra Pradesh",
+        "region_code": "NORTH",
+        "mandals": [
+            ("Srikakulam Urban", [("Srikakulam Town", "532001"), ("Arasavalli", "532001")]),
+            ("Amadalavalasa", [("Amadalavalasa Town", "532185"), ("Ponduru", "532168")]),
+        ],
+    },
+    {
+        "code": "VZM",
+        "name": "Vizianagaram",
+        "state": "Andhra Pradesh",
+        "region_code": "NORTH",
+        "mandals": [
+            ("Vizianagaram Urban", [("Fort Area", "535002"), ("Cantonment", "535003")]),
+            ("Bobbili", [("Bobbili Town", "535558"), ("Salur", "535591")]),
+        ],
+    },
+    {
+        "code": "KKD",
+        "name": "Kakinada",
+        "state": "Andhra Pradesh",
+        "region_code": "EAST",
+        "mandals": [
+            ("Kakinada Urban", [("Sarpavaram", "533005"), ("Jagannaickpur", "533002"), ("Bhanugudi", "533003")]),
+            ("Samalkot", [("Samalkot Town", "533440"), ("Peddapuram", "533437")]),
+        ],
+    },
+    {
+        "code": "EGV",
+        "name": "East Godavari (Rajamahendravaram)",
+        "state": "Andhra Pradesh",
+        "region_code": "EAST",
+        "mandals": [
+            ("Rajamahendravaram Urban", [("Danavaipeta", "533103"), ("Morampudi", "533107")]),
+            ("Kovvur", [("Kovvur Town", "534350"), ("Nidadavole", "534301")]),
+        ],
+    },
+    {
+        "code": "ELR",
+        "name": "Eluru",
+        "state": "Andhra Pradesh",
+        "region_code": "SOUTH",
+        "mandals": [
+            ("Eluru Urban", [("Powerpet", "534002"), ("Sanivarapupeta", "534003")]),
+            ("Jangareddygudem", [("Jangareddygudem Town", "534447"), ("Chintalapudi", "534460")]),
+        ],
+    },
+    {
+        "code": "KRS",
+        "name": "Krishna",
+        "state": "Andhra Pradesh",
+        "region_code": "SOUTH",
+        "mandals": [
+            ("Machilipatnam", [("Chilakalapudi", "521002"), ("Machilipatnam Town", "521001")]),
+            ("Gudivada", [("Gudivada Town", "521301"), ("Pamarru", "521157")]),
+        ],
+    },
+    {
+        "code": "PKM",
+        "name": "Prakasam (Ongole)",
+        "state": "Andhra Pradesh",
+        "region_code": "EAST",
+        "mandals": [
+            ("Ongole Urban", [("Ongole Town", "523001"), ("Kurnool Road", "523002")]),
+            ("Markapur", [("Markapur Town", "523316"), ("Giddalur", "523357")]),
+        ],
+    },
+    {
+        "code": "NLR",
+        "name": "SPSR Nellore",
+        "state": "Andhra Pradesh",
+        "region_code": "WEST",
+        "mandals": [
+            ("Nellore Urban", [("Magunta Layout", "524003"), ("Stonehousepet", "524002")]),
+            ("Kavali", [("Kavali Town", "524201"), ("Atmakur", "524322")]),
+        ],
+    },
+    {
+        "code": "CTR",
+        "name": "Chittoor",
+        "state": "Andhra Pradesh",
+        "region_code": "WEST",
+        "mandals": [
+            ("Chittoor Urban", [("Kattamanchi", "517001"), ("Greamspet", "517002")]),
+            ("Madanapalle", [("Madanapalle Town", "517325"), ("Palamaner", "517408")]),
+        ],
+    },
+    {
+        "code": "ATP",
+        "name": "Ananthapuramu",
+        "state": "Andhra Pradesh",
+        "region_code": "WEST",
+        "mandals": [
+            ("Ananthapuramu Urban", [("Sai Nagar", "515001"), ("Kamalanagar", "515001")]),
+            ("Tadipatri", [("Tadipatri Town", "515411"), ("Gooty", "515401")]),
+        ],
+    },
+    {
+        "code": "KNL",
+        "name": "Kurnool",
+        "state": "Andhra Pradesh",
+        "region_code": "WEST",
+        "mandals": [
+            ("Kurnool Urban", [("Budhawarapet", "518002"), ("Camp Area", "518002")]),
+            ("Adoni", [("Adoni Town", "518301"), ("Yemmiganur", "518360")]),
+        ],
+    },
+    {
+        "code": "KDP",
+        "name": "YSR Kadapa",
+        "state": "Andhra Pradesh",
+        "region_code": "WEST",
+        "mandals": [
+            ("Kadapa Urban", [("Nagarajupeta", "516001"), ("RIMS Area", "516002")]),
+            ("Proddatur", [("Proddatur Town", "516360"), ("Pulivendula", "516390")]),
         ],
     },
     {

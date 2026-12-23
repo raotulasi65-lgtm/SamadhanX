@@ -12,11 +12,26 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=128)
     confirm_password: str = Field(..., min_length=8, max_length=128)
     region_id: Optional[int] = None
+    state_name: Optional[str] = Field(default=None, max_length=120)
+    district_id: Optional[int] = None
+    mandal_id: Optional[int] = None
+    village_id: Optional[int] = None
     address: Optional[str] = Field(default=None, max_length=500)
     ward_number: Optional[str] = Field(default=None, max_length=50)
     pincode: Optional[str] = Field(default=None, max_length=12)
     preferred_language: str = Field(default="en", max_length=20)
     consent_accepted: bool = Field(...)
+
+    @field_validator("mobile")
+    @classmethod
+    def validate_mobile(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        cleaned = v.strip()
+        digits = "".join(ch for ch in cleaned if ch.isdigit())
+        if len(digits) < 7 or len(digits) > 15:
+            raise ValueError("Please enter a valid mobile number (7 to 15 digits).")
+        return cleaned
 
     @field_validator("email")
     @classmethod
@@ -51,6 +66,10 @@ class ProfileUpdateRequest(BaseModel):
     mobile: Optional[str] = Field(default=None, max_length=20)
     preferred_language: Optional[str] = Field(default=None, max_length=20)
     region_id: Optional[int] = None
+    state_name: Optional[str] = Field(default=None, max_length=120)
+    district_id: Optional[int] = None
+    mandal_id: Optional[int] = None
+    village_id: Optional[int] = None
     address: Optional[str] = Field(default=None, max_length=500)
     ward_number: Optional[str] = Field(default=None, max_length=50)
     pincode: Optional[str] = Field(default=None, max_length=12)

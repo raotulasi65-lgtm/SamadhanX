@@ -15,25 +15,29 @@
     <div class="container" style="max-width:520px;">
       <div class="card">
         <h1 class="section-title">Portal Sign In</h1>
-        <p class="text-small text-secondary mb-2">Sign in with your account credentials.</p>
+        <p class="text-small text-secondary mb-2">Sign in with your Citizen, Regional Officer, or Administrator account credentials.</p>
 
         <div id="login-error" class="alert alert-danger hidden" role="alert"></div>
 
-        <form id="login-form">
+        <form id="login-form" novalidate>
           <div class="form-group">
             <label class="form-label" for="identifier">Email Address or Mobile Number <span class="req">*</span></label>
             <input type="text" id="identifier" class="form-control" autocomplete="username" required placeholder="Enter email or mobile number">
           </div>
           <div class="form-group">
             <label class="form-label" for="password">Password <span class="req">*</span></label>
-            <input type="password" id="password" class="form-control" autocomplete="current-password" required placeholder="Enter your password">
+            <div class="pw-field-wrap">
+              <input type="password" id="password" class="form-control" autocomplete="current-password" required placeholder="Enter your password">
+              <button type="button" class="pw-toggle-btn" data-pw-toggle="password" aria-label="Toggle password visibility" aria-pressed="false">Show</button>
+            </div>
           </div>
           <button type="submit" class="btn btn-primary" style="width:100%;" id="login-btn">Sign In</button>
         </form>
 
-        <p class="text-small text-secondary mt-2" style="text-align:center;">
-          New citizen? <a href="/register"><strong>Create Account</strong></a>
-        </p>
+        <div class="mt-2 text-small text-secondary" style="text-align:center;">
+          <p style="margin-bottom:0.4rem;">New citizen? <a href="/register"><strong>Create Account</strong></a></p>
+          <p class="text-xs text-muted" style="margin:0;">Forgot your password or need officer/admin assistance? Visit <a href="/contact">Help &amp; Support</a>.</p>
+        </div>
       </div>
     </div>
   </main>
@@ -46,29 +50,36 @@
   <script>
     SMX_LAYOUT.renderPublicHeader('/login');
     SMX_LAYOUT.renderPublicFooter();
+    SMX_UTILS.initPasswordToggles();
 
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errBox = document.getElementById('login-error');
       const btn = document.getElementById('login-btn');
+      const identifier = document.getElementById('identifier').value.trim();
+      const password = document.getElementById('password').value;
+
       errBox.classList.add('hidden');
+      if (!identifier || !password) {
+        errBox.textContent = 'Please enter both your email/mobile number and password.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
       btn.disabled = true;
       btn.textContent = 'Signing in…';
       try {
-        const res = await SMX_API.post('/api/auth/login', {
-          identifier: document.getElementById('identifier').value.trim(),
-          password: document.getElementById('password').value,
-        });
+        const res = await SMX_API.post('/api/auth/login', { identifier, password });
         SMX_API.setSession(res.access_token, res.user);
         const nextUrl = SMX_UTILS.getQueryParam('next');
-        if (nextUrl && nextUrl.startsWith('/')) {
+        if (nextUrl && nextUrl.startsWith('/') && !nextUrl.startsWith('//')) {
           window.location.href = nextUrl;
           return;
         }
         const role = res.user.role;
         window.location.href = role === 'admin' ? '/admin/dashboard' : role === 'officer' ? '/officer/dashboard' : '/citizen/dashboard';
       } catch (err) {
-        errBox.textContent = err.message;
+        errBox.textContent = err.message || 'Sign in failed. Please check your credentials and try again.';
         errBox.classList.remove('hidden');
         btn.disabled = false;
         btn.textContent = 'Sign In';

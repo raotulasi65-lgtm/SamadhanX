@@ -133,31 +133,36 @@ def create_complaint(
     if payload.region_id:
         region = db.query(Region).filter(Region.id == payload.region_id, Region.is_active == True).first()
 
+    cp = citizen.citizen_profile
+    eff_district_id = payload.district_id or (cp.district_id if cp and not payload.district_name else None)
+    eff_mandal_id = payload.mandal_id or (cp.mandal_id if cp and not payload.mandal_name else None)
+    eff_village_id = payload.village_id or (cp.village_id if cp and not payload.village_name else None)
+
     district_name = payload.district_name
     mandal_name = payload.mandal_name
     village_name = payload.village_name
-    state_name = payload.state_name
+    state_name = payload.state_name or (cp.state_name if cp else None)
 
-    if payload.district_id:
-        dist = db.query(District).filter(District.id == payload.district_id).first()
+    if eff_district_id:
+        dist = db.query(District).filter(District.id == eff_district_id).first()
         if dist:
             district_name = district_name or dist.name
             state_name = state_name or dist.state
             if not region and dist.region_id:
                 region = db.query(Region).filter(Region.id == dist.region_id, Region.is_active == True).first()
 
-    if payload.mandal_id:
-        m = db.query(Mandal).filter(Mandal.id == payload.mandal_id).first()
+    if eff_mandal_id:
+        m = db.query(Mandal).filter(Mandal.id == eff_mandal_id).first()
         if m:
             mandal_name = mandal_name or m.name
 
-    if payload.village_id:
-        v = db.query(Village).filter(Village.id == payload.village_id).first()
+    if eff_village_id:
+        v = db.query(Village).filter(Village.id == eff_village_id).first()
         if v:
             village_name = village_name or v.name
 
-    if not region and citizen.citizen_profile and citizen.citizen_profile.region_id:
-        region = db.query(Region).filter(Region.id == citizen.citizen_profile.region_id, Region.is_active == True).first()
+    if not region and cp and cp.region_id:
+        region = db.query(Region).filter(Region.id == cp.region_id, Region.is_active == True).first()
     if not region:
         region = db.query(Region).filter(Region.is_active == True).first()
     if not region:
@@ -224,11 +229,11 @@ def create_complaint(
         issue_duration_days=payload.issue_duration_days,
         ip_address=request.client.host if request.client else None,
         state_name=state_name,
-        district_id=payload.district_id,
+        district_id=eff_district_id,
         district_name=district_name,
-        mandal_id=payload.mandal_id,
+        mandal_id=eff_mandal_id,
         mandal_name=mandal_name,
-        village_id=payload.village_id,
+        village_id=eff_village_id,
         village_name=village_name,
         department_hint_id=payload.department_id,
         contact_phone=payload.contact_phone,

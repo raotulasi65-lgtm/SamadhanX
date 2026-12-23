@@ -62,6 +62,13 @@ def serialize_user(user: User) -> Dict[str, Any]:
         data["profile"] = {
             "region_id": cp.region_id,
             "region_name": cp.region.name if cp.region else None,
+            "state_name": cp.state_name,
+            "district_id": cp.district_id,
+            "district_name": cp.district.name if cp.district else None,
+            "mandal_id": cp.mandal_id,
+            "mandal_name": cp.mandal.name if cp.mandal else None,
+            "village_id": cp.village_id,
+            "village_name": cp.village.name if cp.village else None,
             "address": cp.address,
             "ward_number": cp.ward_number,
             "pincode": cp.pincode,

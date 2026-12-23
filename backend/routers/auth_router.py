@@ -4,13 +4,74 @@ from sqlalchemy.orm import Session
 
 from backend.auth import create_access_token, get_current_user, hash_password, verify_password
 from backend.database import get_db
-from backend.models import CitizenProfile, Region, User, utcnow
+from backend.models import CitizenProfile, District, Mandal, Region, User, Village, utcnow
 from backend.routers.serializers import serialize_user
 from backend.schemas import LoginRequest, PasswordChangeRequest, ProfileUpdateRequest, RegisterRequest
 from backend.services.audit_service import log_audit
 from backend.services.notification_service import create_notification
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+
+
+def _resolve_citizen_location(
+    db: Session,
+    *,
+    region_id: Optional[int],
+    state_name: Optional[str],
+    district_id: Optional[int],
+    mandal_id: Optional[int],
+    village_id: Optional[int],
+    pincode: Optional[str],
+    require_location: bool = True,
+):
+    """Validate and resolve hierarchical citizen primary region fields."""
+    resolved_state = state_name.strip() if state_name and state_name.strip() else None
+    resolved_region_id = region_id
+    resolved_pincode = pincode.strip() if pincode and pincode.strip() else None
+
+    if district_id is not None:
+        dist = db.query(District).filter(District.id == district_id, District.is_active == True).first()
+        if not dist:
+            raise HTTPException(status_code=400, detail="Selected district is invalid or inactive.")
+        if resolved_state and dist.state and dist.state.lower() != resolved_state.lower():
+            raise HTTPException(status_code=400, detail="Selected district does not belong to the chosen state.")
+        resolved_state = dist.state
+        if not resolved_region_id and dist.region_id:
+            resolved_region_id = dist.region_id
+
+    if mandal_id is not None:
+        mandal = db.query(Mandal).filter(Mandal.id == mandal_id, Mandal.is_active == True).first()
+        if not mandal:
+            raise HTTPException(status_code=400, detail="Selected mandal/municipality is invalid or inactive.")
+        if district_id is not None and mandal.district_id != district_id:
+            raise HTTPException(status_code=400, detail="Selected mandal/municipality does not belong to the chosen district.")
+
+    if village_id is not None:
+        village = db.query(Village).filter(Village.id == village_id, Village.is_active == True).first()
+        if not village:
+            raise HTTPException(status_code=400, detail="Selected village/locality is invalid or inactive.")
+        if mandal_id is not None and village.mandal_id != mandal_id:
+            raise HTTPException(status_code=400, detail="Selected village/locality does not belong to the chosen mandal.")
+        if not resolved_pincode and village.pincode:
+            resolved_pincode = village.pincode
+
+    if resolved_region_id is not None:
+        reg = db.query(Region).filter(Region.id == resolved_region_id, Region.is_active == True).first()
+        if not reg:
+            raise HTTPException(status_code=400, detail="Selected primary region is invalid or inactive.")
+        if not resolved_state and reg.state:
+            resolved_state = reg.state
+    elif require_location:
+        raise HTTPException(status_code=400, detail="Please select your Primary Region (State and District).")
+
+    return {
+        "region_id": resolved_region_id,
+        "state_name": resolved_state,
+        "district_id": district_id,
+        "mandal_id": mandal_id,
+        "village_id": village_id,
+        "pincode": resolved_pincode,
+    }
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
@@ -25,10 +86,16 @@ def register_citizen(payload: RegisterRequest, request: Request, response: Respo
         if existing_mobile:
             raise HTTPException(status_code=400, detail="An account with this mobile number already exists.")
 
-    if payload.region_id is not None:
-        reg = db.query(Region).filter(Region.id == payload.region_id, Region.is_active == True).first()
-        if not reg:
-            raise HTTPException(status_code=400, detail="Selected region is invalid.")
+    loc = _resolve_citizen_location(
+        db,
+        region_id=payload.region_id,
+        state_name=payload.state_name,
+        district_id=payload.district_id,
+        mandal_id=payload.mandal_id,
+        village_id=payload.village_id,
+        pincode=payload.pincode,
+        require_location=True,
+    )
 
     user = User(
         email=payload.email,
@@ -47,10 +114,14 @@ def register_citizen(payload: RegisterRequest, request: Request, response: Respo
 
     profile = CitizenProfile(
         user_id=user.id,
-        region_id=payload.region_id,
+        region_id=loc["region_id"],
+        state_name=loc["state_name"],
+        district_id=loc["district_id"],
+        mandal_id=loc["mandal_id"],
+        village_id=loc["village_id"],
         address=payload.address.strip() if payload.address else None,
         ward_number=payload.ward_number.strip() if payload.ward_number else None,
-        pincode=payload.pincode.strip() if payload.pincode else None,
+        pincode=loc["pincode"],
     )
     db.add(profile)
 
@@ -69,7 +140,13 @@ def register_citizen(payload: RegisterRequest, request: Request, response: Respo
         entity_type="user",
         entity_id=user.id,
         actor=user,
-        details={"role": "citizen", "region_id": payload.region_id},
+        details={
+            "role": "citizen",
+            "region_id": loc["region_id"],
+            "district_id": loc["district_id"],
+            "mandal_id": loc["mandal_id"],
+            "village_id": loc["village_id"],
+        },
         ip_address=request.client.host if request.client else None,
     )
     db.commit()
@@ -164,11 +241,35 @@ def update_profile(
         if not cp:
             cp = CitizenProfile(user_id=current_user.id)
             db.add(cp)
-        if payload.region_id is not None:
-            reg = db.query(Region).filter(Region.id == payload.region_id, Region.is_active == True).first()
-            if not reg:
-                raise HTTPException(status_code=400, detail="Invalid region.")
-            cp.region_id = payload.region_id
+        if any(
+            v is not None
+            for v in (payload.region_id, payload.state_name, payload.district_id, payload.mandal_id, payload.village_id)
+        ):
+            loc = _resolve_citizen_location(
+                db,
+                region_id=payload.region_id,
+                state_name=payload.state_name,
+                district_id=payload.district_id,
+                mandal_id=payload.mandal_id,
+                village_id=payload.village_id,
+                pincode=payload.pincode,
+                require_location=False,
+            )
+            if loc["region_id"] is not None:
+                cp.region_id = loc["region_id"]
+            if loc["state_name"] is not None:
+                cp.state_name = loc["state_name"]
+            if payload.district_id is not None:
+                cp.district_id = loc["district_id"]
+                cp.mandal_id = loc["mandal_id"]
+                cp.village_id = loc["village_id"]
+            elif payload.mandal_id is not None:
+                cp.mandal_id = loc["mandal_id"]
+                cp.village_id = loc["village_id"]
+            elif payload.village_id is not None:
+                cp.village_id = loc["village_id"]
+            if payload.pincode is None and loc["pincode"]:
+                cp.pincode = loc["pincode"]
         if payload.address is not None:
             cp.address = payload.address.strip() or None
         if payload.ward_number is not None:

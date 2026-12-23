@@ -9,32 +9,32 @@
 </head>
 <body>
   <div id="smx-header"></div>
-  <div class="breadcrumbs"><div class="container"><a href="/">Home</a> / Register</div></div>
+  <div class="breadcrumbs"><div class="container"><a href="/">Home</a> / <a href="/login">Login</a> / Register</div></div>
 
   <main id="main-content" class="section">
-    <div class="container" style="max-width:680px;">
+    <div class="container" style="max-width:720px;">
       <div class="card">
         <h1 class="section-title">Citizen Registration</h1>
-        <p class="text-small text-secondary mb-2">Create a free account to submit grievances in your language and track verified resolutions.</p>
+        <p class="text-small text-secondary mb-2">Create a citizen account to submit grievances in your language and track verified resolutions.</p>
 
         <div id="reg-error" class="alert alert-danger hidden" role="alert"></div>
 
-        <form id="reg-form">
+        <form id="reg-form" novalidate>
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="full_name">Full Name <span class="req">*</span></label>
-              <input type="text" id="full_name" class="form-control" required minlength="2" maxlength="150">
+              <input type="text" id="full_name" class="form-control" required minlength="2" maxlength="150" placeholder="Enter your full name">
             </div>
             <div class="form-group">
               <label class="form-label" for="email">Email Address <span class="req">*</span></label>
-              <input type="email" id="email" class="form-control" required>
+              <input type="email" id="email" class="form-control" required placeholder="name@example.com" autocomplete="email">
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="mobile">Mobile Number</label>
-              <input type="tel" id="mobile" class="form-control" placeholder="e.g. 9876543210">
+              <label class="form-label" for="mobile">Mobile Number <span class="req">*</span></label>
+              <input type="tel" id="mobile" class="form-control" required minlength="7" maxlength="15" placeholder="e.g. 9876543210" autocomplete="tel">
             </div>
             <div class="form-group">
               <label class="form-label" for="preferred_language">Preferred Language</label>
@@ -51,39 +51,80 @@
             </div>
           </div>
 
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label" for="region_id">Primary Region <span class="req">*</span></label>
-              <select id="region_id" class="form-control" required>
-                <option value="">Loading regions…</option>
-              </select>
+          <div class="region-selector-box">
+            <div class="region-selector-header">
+              <div>
+                <strong style="font-size:0.95rem;color:var(--navy-900);">Primary Region Jurisdiction <span class="req">*</span></strong>
+                <div class="text-xs text-muted">Used to assign your complaints to the concerned regional office.</div>
+              </div>
+              <span id="region-badge" class="badge badge-gray">Select State &amp; District</span>
             </div>
-            <div class="form-group">
-              <label class="form-label" for="pincode">Pincode</label>
-              <input type="text" id="pincode" class="form-control" maxlength="12">
+
+            <div id="loc-loading" class="region-loading-note hidden" aria-live="polite"></div>
+            <div id="loc-error" class="alert alert-danger hidden" role="alert" style="margin-top:0.4rem;"></div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="state_name">State <span class="req">*</span></label>
+                <select id="state_name" class="form-control" required>
+                  <option value="">Loading states…</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="district_id">District <span class="req">*</span></label>
+                <select id="district_id" class="form-control" required disabled>
+                  <option value="">Select state first</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="mandal_id">Mandal / Municipality <span class="req">*</span></label>
+                <select id="mandal_id" class="form-control" required disabled>
+                  <option value="">Select district first</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="village_id">Village / Locality</label>
+                <select id="village_id" class="form-control" disabled>
+                  <option value="">Select mandal first</option>
+                </select>
+              </div>
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="ward_number">Ward / Sector</label>
-              <input type="text" id="ward_number" class="form-control" maxlength="50">
+              <input type="text" id="ward_number" class="form-control" maxlength="50" placeholder="Optional">
             </div>
             <div class="form-group">
-              <label class="form-label" for="address">Street / Area Address</label>
-              <input type="text" id="address" class="form-control" maxlength="300">
+              <label class="form-label" for="pincode">Pincode</label>
+              <input type="text" id="pincode" class="form-control" maxlength="12" placeholder="Auto-filled or enter pincode">
             </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="address">Street / Area Address</label>
+            <input type="text" id="address" class="form-control" maxlength="300" placeholder="House no., street name, or landmark">
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="password">Password <span class="req">*</span></label>
-              <input type="password" id="password" class="form-control" required minlength="8" autocomplete="new-password">
+              <div class="pw-field-wrap">
+                <input type="password" id="password" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Minimum 8 characters">
+                <button type="button" class="pw-toggle-btn" data-pw-toggle="password" aria-label="Toggle password visibility" aria-pressed="false">Show</button>
+              </div>
               <div class="form-help">Minimum 8 characters.</div>
             </div>
             <div class="form-group">
               <label class="form-label" for="confirm_password">Confirm Password <span class="req">*</span></label>
-              <input type="password" id="confirm_password" class="form-control" required minlength="8" autocomplete="new-password">
+              <div class="pw-field-wrap">
+                <input type="password" id="confirm_password" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Re-enter password">
+                <button type="button" class="pw-toggle-btn" data-pw-toggle="confirm_password" aria-label="Toggle confirm password visibility" aria-pressed="false">Show</button>
+              </div>
             </div>
           </div>
 
@@ -114,51 +155,75 @@
   <script>
     SMX_LAYOUT.renderPublicHeader('/register');
     SMX_LAYOUT.renderPublicFooter();
+    SMX_UTILS.initPasswordToggles();
 
-    (async () => {
-      try {
-        const regions = await SMX_API.get('/api/public/regions');
-        const sel = document.getElementById('region_id');
-        sel.innerHTML = '<option value="">Select your region</option>' +
-          regions.map(r => `<option value="${r.id}">${SMX_UTILS.esc(r.name)} (${SMX_UTILS.esc(r.district || r.zone || '')})</option>`).join('');
-      } catch {
-        document.getElementById('region_id').innerHTML = '<option value="">Unable to load regions</option>';
-      }
-    })();
+    const locCtrl = SMX_UTILS.initCascadingLocation({
+      stateId: 'state_name',
+      districtId: 'district_id',
+      mandalId: 'mandal_id',
+      villageId: 'village_id',
+      pincodeId: 'pincode',
+      loadingId: 'loc-loading',
+      errorId: 'loc-error',
+      regionBadgeId: 'region-badge',
+    });
 
     document.getElementById('reg-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errBox = document.getElementById('reg-error');
       const btn = document.getElementById('reg-btn');
       errBox.classList.add('hidden');
+
+      const showErr = (msg) => {
+        errBox.textContent = msg;
+        errBox.classList.remove('hidden');
+        errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+
+      const fullName = document.getElementById('full_name').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const mobile = document.getElementById('mobile').value.trim();
       const pw = document.getElementById('password').value;
       const cpw = document.getElementById('confirm_password').value;
-      if (pw !== cpw) {
-        errBox.textContent = 'Passwords do not match.';
-        errBox.classList.remove('hidden');
-        return;
-      }
+      const consent = document.getElementById('consent').checked;
+      const loc = locCtrl.getSelection();
+
+      if (fullName.length < 2) return showErr('Please enter your full name (at least 2 characters).');
+      if (!email || !email.includes('@') || !email.split('@')[1].includes('.')) return showErr('Please enter a valid email address.');
+      const mobileDigits = mobile.replace(/\D/g, '');
+      if (mobileDigits.length < 7 || mobileDigits.length > 15) return showErr('Please enter a valid mobile number (7 to 15 digits).');
+      if (!loc.state_name) return showErr('Please select your State.');
+      if (!loc.district_id) return showErr('Please select your District.');
+      if (loc.hasMandals && !loc.mandal_id) return showErr('Please select your Mandal / Municipality.');
+      if (loc.hasVillages && !loc.village_id) return showErr('Please select your Village / Locality.');
+      if (pw.length < 8) return showErr('Password must be at least 8 characters long.');
+      if (pw !== cpw) return showErr('Passwords do not match.');
+      if (!consent) return showErr('Please accept the privacy notice to register.');
+
       btn.disabled = true;
       btn.textContent = 'Creating account…';
       try {
         const res = await SMX_API.post('/api/auth/register', {
-          full_name: document.getElementById('full_name').value.trim(),
-          email: document.getElementById('email').value.trim(),
-          mobile: document.getElementById('mobile').value.trim() || null,
+          full_name: fullName,
+          email,
+          mobile,
           preferred_language: document.getElementById('preferred_language').value,
-          region_id: document.getElementById('region_id').value ? parseInt(document.getElementById('region_id').value, 10) : null,
+          region_id: loc.region_id,
+          state_name: loc.state_name,
+          district_id: loc.district_id,
+          mandal_id: loc.mandal_id,
+          village_id: loc.village_id,
           pincode: document.getElementById('pincode').value.trim() || null,
           ward_number: document.getElementById('ward_number').value.trim() || null,
           address: document.getElementById('address').value.trim() || null,
           password: pw,
           confirm_password: cpw,
-          consent_accepted: document.getElementById('consent').checked,
+          consent_accepted: consent,
         });
         SMX_API.setSession(res.access_token, res.user);
         window.location.href = '/citizen/dashboard';
       } catch (err) {
-        errBox.textContent = err.message;
-        errBox.classList.remove('hidden');
+        showErr(err.message || 'Registration failed. Please review your details and try again.');
         btn.disabled = false;
         btn.textContent = 'Register Account';
       }
