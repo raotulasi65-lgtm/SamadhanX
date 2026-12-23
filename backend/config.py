@@ -5,6 +5,15 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
+_IS_VERCEL = bool(os.getenv("VERCEL"))
+_DEFAULT_DB_PATH = Path("/tmp/samadhanx.db") if _IS_VERCEL else (BASE_DIR / "samadhanx.db")
+_RAW_UPLOAD_DIR = os.getenv("UPLOAD_DIR", "uploads")
+_RESOLVED_UPLOAD_DIR = (
+    Path(_RAW_UPLOAD_DIR)
+    if Path(_RAW_UPLOAD_DIR).is_absolute()
+    else (Path("/tmp") / _RAW_UPLOAD_DIR if _IS_VERCEL else BASE_DIR / _RAW_UPLOAD_DIR)
+)
+
 
 class Settings:
     APP_NAME: str = os.getenv("APP_NAME", "SAMADHANX")
@@ -13,7 +22,7 @@ class Settings:
     HOST: str = os.getenv("HOST", "127.0.0.1")
     PORT: int = int(os.getenv("PORT", "8000"))
 
-    DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{(BASE_DIR / 'samadhanx.db').as_posix()}")
+    DATABASE_URL: str = os.getenv("DATABASE_URL") or f"sqlite:///{_DEFAULT_DB_PATH.as_posix()}"
 
     SECRET_KEY: str = os.getenv("SECRET_KEY", "samadhanx-dev-secret-change-in-production-9f4c2b7e1a8d5c3f")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "480"))
@@ -27,7 +36,7 @@ class Settings:
     AI_RESOLUTION_RELEVANCE_THRESHOLD: float = float(os.getenv("AI_RESOLUTION_RELEVANCE_THRESHOLD", "0.32"))
     AI_PRELOAD_ON_STARTUP: bool = os.getenv("AI_PRELOAD_ON_STARTUP", "false").lower() in ("1", "true", "yes")
 
-    UPLOAD_DIR: Path = BASE_DIR / os.getenv("UPLOAD_DIR", "uploads")
+    UPLOAD_DIR: Path = _RESOLVED_UPLOAD_DIR
     MAX_UPLOAD_SIZE_MB: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "5"))
     MAX_UPLOAD_SIZE_BYTES: int = MAX_UPLOAD_SIZE_MB * 1024 * 1024
     ALLOWED_UPLOAD_EXTENSIONS: set[str] = {

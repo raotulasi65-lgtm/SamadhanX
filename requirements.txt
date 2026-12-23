@@ -2,6 +2,7 @@
 fastapi>=0.110.0,<1.0.0
 uvicorn[standard]>=0.27.0,<1.0.0
 sqlalchemy>=2.0.25,<3.0.0
+psycopg2-binary>=2.9.9,<3.0.0
 pydantic>=2.6.0,<3.0.0
 pydantic-settings>=2.1.0,<3.0.0
 python-dotenv>=1.0.1
@@ -15,8 +16,10 @@ bcrypt>=4.1.2,<5.0.0
 langdetect>=1.0.9
 scikit-learn>=1.4.0
 numpy>=1.26.0
-# Optional heavy model package — app reports clearly labelled fallback if unavailable
-sentence-transformers>=2.6.0
+# Optional heavy model package (pulls in PyTorch, exceeding Vercel's 500 MB standard Python limit).
+# App automatically uses its clearly labelled TF-IDF fallback when omitted.
+# For local transformer embeddings: pip install "sentence-transformers>=2.6.0"
+# sentence-transformers>=2.6.0
 
 # Testing
 pytest>=8.0.0

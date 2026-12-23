@@ -2,10 +2,14 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 from backend.config import settings
 
-is_sqlite = settings.DATABASE_URL.startswith("sqlite")
+database_url = settings.DATABASE_URL
+if database_url.startswith("postgres://"):
+    database_url = "postgresql://" + database_url[len("postgres://"):]
+
+is_sqlite = database_url.startswith("sqlite")
 
 connect_args = {"check_same_thread": False} if is_sqlite else {}
-engine = create_engine(settings.DATABASE_URL, connect_args=connect_args, pool_pre_ping=not is_sqlite)
+engine = create_engine(database_url, connect_args=connect_args, pool_pre_ping=not is_sqlite)
 
 if is_sqlite:
     @event.listens_for(engine, "connect")
