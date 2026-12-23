@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Submit a Complaint — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+  <style>
+    .inline-confirm {
+      margin-top: 1rem; padding: 0.9rem 1.1rem; border-radius: 6px;
+      background: #ecfdf3; border: 1px solid #86efac; border-left: 5px solid var(--green-600);
+      color: #065f46; font-size: 0.92rem; transition: opacity 0.4s ease;
+    }
+    .inline-duplicate {
+      margin-top: 1rem; padding: 0.9rem 1.1rem; border-radius: 6px;
+      background: #fffbeb; border: 1px solid #fcd34d; border-left: 5px solid var(--amber-600);
+      color: #92400e; font-size: 0.92rem;
+    }
+    .loc-detected-box {
+      background: var(--navy-50); border: 1px solid #c5d4e8; border-radius: 6px;
+      padding: 0.85rem 1rem; margin-top: 0.6rem;
+    }
+  </style>
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1 data-i18n="submit_title">Submit a Complaint</h1>
+        </div>
+      </div>
+
+      <div id="submit-error" class="alert alert-danger hidden" role="alert"></div>
+
+      <div class="card" id="submit-card">
+        <form id="complaint-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="title"><span data-i18n="field_title">Complaint Title</span> <span class="req">*</span></label>
+              <input type="text" id="title" class="form-control" required maxlength="200" placeholder="Short title for your issue">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="declared_language">Language</label>
+              <select id="declared_language" class="form-control">
+                <option value="auto">Auto-detect</option>
+                <option value="en">English</option>
+                <option value="te">Telugu (తెలుగు)</option>
+                <option value="hi">Hindi (हिन्दी)</option>
+                <option value="ta">Tamil (தமிழ்)</option>
+                <option value="kn">Kannada (ಕನ್ನಡ)</option>
+                <option value="ml">Malayalam (മലയാളം)</option>
+                <option value="mr">Marathi (मराठी)</option>
+                <option value="bn">Bengali (বাংলা)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="flex justify-between items-center flex-wrap gap-1 mb-1">
+              <label class="form-label" for="description" style="margin:0;"><span data-i18n="field_desc">Detailed Complaint Description</span> <span class="req">*</span></label>
+              <div class="flex items-center gap-1 flex-wrap" id="stt-controls">
+                <label class="text-xs text-muted" for="stt-lang" data-i18n="stt_lang_label">Voice:</label>
+                <select id="stt-lang" class="form-control" style="width:auto;padding:0.22rem 0.45rem;font-size:0.78rem;">
+                  <option value="en-IN">English</option>
+                  <option value="te-IN">తెలుగు (Telugu)</option>
+                  <option value="hi-IN">हिन्दी (Hindi)</option>
+                  <option value="ta-IN">தமிழ் (Tamil)</option>
+                  <option value="kn-IN">ಕನ್ನಡ (Kannada)</option>
+                  <option value="ml-IN">മലയാളം (Malayalam)</option>
+                  <option value="mr-IN">मराठी (Marathi)</option>
+                  <option value="bn-IN">বাংলা (Bengali)</option>
+                </select>
+                <button type="button" class="btn btn-primary btn-sm" id="stt-start-btn" aria-label="Speak Your Problem">🎤 <span data-i18n="stt_speak">Speak Your Problem</span></button>
+                <button type="button" class="btn btn-danger btn-sm hidden" id="stt-stop-btn">■ <span data-i18n="stt_stop">Stop</span></button>
+                <button type="button" class="btn btn-outline btn-sm hidden" id="stt-retry-btn">↻ <span data-i18n="stt_retry">Try Again</span></button>
+              </div>
+            </div>
+            <div id="stt-status" class="text-xs text-muted mb-1" aria-live="polite"></div>
+            <textarea id="description" class="form-control" required minlength="10" maxlength="5000" style="min-height:130px;" placeholder="Describe your problem in your language…"></textarea>
+            <div class="text-xs text-muted mt-1" data-i18n="stt_mix_hint">Speak or type naturally. Edit text anytime before submitting.</div>
+          </div>
+
+          <!-- Automatic Location Detection -->
+          <div class="form-group">
+            <label class="form-label">Location <span class="req">*</span></label>
+            <div class="flex gap-1 items-center flex-wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="detect-loc-btn">Detect My Location</button>
+              <span class="text-xs text-muted" id="loc-status">Grant permission to detect your locality automatically, or enter it below.</span>
+            </div>
+            <div class="loc-detected-box">
+              <label class="form-label text-xs" for="locality_input">Detected / Entered Locality <span class="req">*</span></label>
+              <input type="text" id="locality_input" class="form-control" required maxlength="250" placeholder="e.g. Madhurawada, Visakhapatnam">
+              <div class="text-xs text-muted mt-1" id="loc-meta">You may correct the locality name if needed. Exact coordinates stay private.</div>
+            </div>
+            <input type="hidden" id="lat_val">
+            <input type="hidden" id="lng_val">
+            <input type="hidden" id="state_val">
+            <input type="hidden" id="district_val">
+            <input type="hidden" id="mandal_val">
+            <input type="hidden" id="region_val">
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="evidence" data-i18n="field_attachment">Image / Document Attachment (Optional)</label>
+              <input type="file" id="evidence" class="form-control" accept=".jpg,.jpeg,.png,.pdf,.webp,.txt">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="contact_phone"><span data-i18n="field_phone">Contact Phone</span></label>
+              <input type="tel" id="contact_phone" class="form-control" maxlength="25" placeholder="Phone number">
+            </div>
+          </div>
+
+          <div class="flex gap-2 flex-wrap mt-2">
+            <button type="submit" class="btn btn-saffron" id="submit-btn" data-i18n="btn_submit_complaint">Submit Complaint</button>
+            <a href="/citizen/complaints" class="btn btn-outline">My Complaints</a>
+          </div>
+        </form>
+
+        <!-- Small Green Inline Confirmation Notification (auto-hides) -->
+        <div id="inline-confirm" class="inline-confirm hidden" role="status" aria-live="polite"></div>
+        <!-- Duplicate Notice -->
+        <div id="inline-duplicate" class="inline-duplicate hidden" role="alert"></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['citizen']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/citizen/submit');
+      SMX_LAYOUT.renderPublicFooter();
+
+      document.getElementById('contact_phone').value = user.mobile || '';
+      let hideTimer = null;
+
+      // --- Speech-to-Text ("Speak Your Problem" — select language and speak) ---
+      const LANG_TO_BCP47 = {
+        en: 'en-IN', te: 'te-IN', hi: 'hi-IN', ta: 'ta-IN',
+        kn: 'kn-IN', ml: 'ml-IN', mr: 'mr-IN', bn: 'bn-IN',
+      };
+      const sttLangSel = document.getElementById('stt-lang');
+      const sttStartBtn = document.getElementById('stt-start-btn');
+      const sttStopBtn = document.getElementById('stt-stop-btn');
+      const sttRetryBtn = document.getElementById('stt-retry-btn');
+      const sttStatus = document.getElementById('stt-status');
+      const descEl = document.getElementById('description');
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+      const activeLang = (typeof SMX_I18N !== 'undefined') ? SMX_I18N.getLang() : 'en';
+      if (LANG_TO_BCP47[activeLang]) sttLangSel.value = LANG_TO_BCP47[activeLang];
+      document.addEventListener('smx:langchange', (ev) => {
+        const code = ev.detail && ev.detail.lang;
+        if (LANG_TO_BCP47[code]) sttLangSel.value = LANG_TO_BCP47[code];
+      });
+      document.getElementById('declared_language').addEventListener('change', (ev) => {
+        if (LANG_TO_BCP47[ev.target.value]) sttLangSel.value = LANG_TO_BCP47[ev.target.value];
+      });
+
+      let recognition = null;
+      let baseTextBeforeSpeech = '';
+
+      function setSttUi(state, msg, color = '') {
+        sttStatus.textContent = msg || '';
+        sttStatus.style.color = color || '';
+        if (state === 'listening') {
+          sttStartBtn.classList.add('hidden');
+          sttStopBtn.classList.remove('hidden');
+          sttRetryBtn.classList.add('hidden');
+        } else if (state === 'done' || state === 'error') {
+          sttStartBtn.classList.remove('hidden');
+          sttStopBtn.classList.add('hidden');
+          sttRetryBtn.classList.remove('hidden');
+        } else {
+          sttStartBtn.classList.remove('hidden');
+          sttStopBtn.classList.add('hidden');
+          sttRetryBtn.classList.add('hidden');
+        }
+      }
+
+      function startSpeech() {
+        if (!SpeechRec) {
+          setSttUi('error', SMX_I18N.t('stt_unsupported', 'Speech recognition is not supported in this browser. Please type your complaint below.'), '#b91c1c');
+          return;
+        }
+        try {
+          if (recognition) { try { recognition.abort(); } catch {} }
+          recognition = new SpeechRec();
+          recognition.lang = sttLangSel.value || 'en-IN';
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          baseTextBeforeSpeech = descEl.value.trim();
+
+          let finalTranscript = '';
+          recognition.onstart = () => {
+            setSttUi('listening', SMX_I18N.t('stt_listening', 'Listening… Speak clearly.'), '#133a68');
+          };
+          recognition.onresult = (event) => {
+            let interim = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              const txt = event.results[i][0].transcript;
+              if (event.results[i].isFinal) finalTranscript += txt + ' ';
+              else interim += txt;
+            }
+            const combined = [baseTextBeforeSpeech, (finalTranscript + interim).trim()].filter(Boolean).join(' ');
+            descEl.value = combined;
+          };
+          recognition.onerror = (ev) => {
+            if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+              setSttUi('error', SMX_I18N.t('stt_denied', 'Microphone permission was denied. Please allow microphone access or type your complaint below.'), '#b91c1c');
+            } else if (ev.error === 'no-speech') {
+              setSttUi('error', 'No speech detected. Click Try Again and speak closer to the microphone.', '#b45309');
+            } else {
+              setSttUi('error', 'Voice input stopped (' + ev.error + '). You can try again or type your complaint.', '#b91c1c');
+            }
+          };
+          recognition.onend = () => {
+            if (sttStopBtn && !sttStopBtn.classList.contains('hidden')) {
+              setSttUi('done', SMX_I18N.t('stt_done', 'Speech captured. Please review or edit the text below before submitting.'), '#065f46');
+            }
+          };
+          recognition.start();
+        } catch (err) {
+          setSttUi('error', SMX_I18N.t('stt_unsupported', 'Speech recognition is unavailable. Please type your complaint below.'), '#b91c1c');
+        }
+      }
+
+      sttStartBtn.addEventListener('click', startSpeech);
+      sttStopBtn.addEventListener('click', () => {
+        if (recognition) { try { recognition.stop(); } catch {} }
+        setSttUi('done', SMX_I18N.t('stt_done', 'Speech captured. Please review or edit the text below before submitting.'), '#065f46');
+      });
+      sttRetryBtn.addEventListener('click', () => {
+        startSpeech();
+      });
+
+      // Automatic location detection (explicit user click consent only)
+      const locBtn = document.getElementById('detect-loc-btn');
+      const locStatus = document.getElementById('loc-status');
+      const locMeta = document.getElementById('loc-meta');
+      const locInput = document.getElementById('locality_input');
+
+      locBtn.addEventListener('click', () => {
+        if (!navigator.geolocation) {
+          locStatus.textContent = 'Browser location not available. Please type your locality below.';
+          return;
+        }
+        locBtn.disabled = true;
+        locBtn.textContent = 'Detecting…';
+        locStatus.textContent = 'Waiting for location permission…';
+
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            document.getElementById('lat_val').value = lat.toFixed(6);
+            document.getElementById('lng_val').value = lng.toFixed(6);
+            try {
+              const info = await SMX_API.post('/api/locations/reverse-geocode', { latitude: lat, longitude: lng });
+              locInput.value = info.locality || info.village_name || '';
+              document.getElementById('state_val').value = info.state_name || '';
+              document.getElementById('district_val').value = info.district_name || '';
+              document.getElementById('mandal_val').value = info.mandal_name || '';
+              document.getElementById('region_val').value = info.region_id || '';
+              locStatus.textContent = 'Location detected successfully.';
+              locMeta.textContent = `Detected: ${info.district_name || ''}${info.state_name ? ', ' + info.state_name : ''}. You may edit the locality name if needed.`;
+            } catch {
+              locStatus.textContent = 'Coordinates captured. Please confirm your locality name below.';
+            }
+            locBtn.disabled = false;
+            locBtn.textContent = 'Detect My Location';
+          },
+          () => {
+            locStatus.textContent = 'Location permission denied. Please enter your locality manually below.';
+            locBtn.disabled = false;
+            locBtn.textContent = 'Detect My Location';
+          },
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+
+      document.getElementById('complaint-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errBox = document.getElementById('submit-error');
+        const confirmBox = document.getElementById('inline-confirm');
+        const dupBox = document.getElementById('inline-duplicate');
+        const btn = document.getElementById('submit-btn');
+
+        errBox.classList.add('hidden');
+        confirmBox.classList.add('hidden');
+        dupBox.classList.add('hidden');
+        if (hideTimer) clearTimeout(hideTimer);
+
+        btn.disabled = true;
+        btn.textContent = 'Submitting…';
+
+        try {
+          const latStr = document.getElementById('lat_val').value.trim();
+          const lngStr = document.getElementById('lng_val').value.trim();
+          const regStr = document.getElementById('region_val').value.trim();
+          const locality = locInput.value.trim();
+
+          const payload = {
+            title: document.getElementById('title').value.trim(),
+            description: document.getElementById('description').value.trim(),
+            declared_language: document.getElementById('declared_language').value,
+            village_name: locality,
+            location_text: locality,
+            state_name: document.getElementById('state_val').value.trim() || null,
+            district_name: document.getElementById('district_val').value.trim() || null,
+            mandal_name: document.getElementById('mandal_val').value.trim() || null,
+            region_id: regStr ? parseInt(regStr, 10) : null,
+            latitude: latStr ? parseFloat(latStr) : null,
+            longitude: lngStr ? parseFloat(lngStr) : null,
+            contact_phone: document.getElementById('contact_phone').value.trim() || null,
+            contact_email: user.email || null,
+          };
+
+          const resp = await SMX_API.post('/api/complaints', payload);
+
+          // Duplicate detection response (same citizen, same issue & locality)
+          if (resp.is_duplicate) {
+            dupBox.innerHTML = `<strong>Already Registered:</strong> ${SMX_UTILS.esc(resp.message)}
+              <div class="mt-1"><a href="/citizen/complaints/${resp.existing_complaint_id}" class="btn btn-outline btn-sm">Track ${SMX_UTILS.esc(resp.existing_complaint_code)}</a></div>`;
+            dupBox.classList.remove('hidden');
+            btn.disabled = false;
+            btn.textContent = SMX_I18N.t('btn_submit_complaint', 'Submit Complaint');
+            return;
+          }
+
+          // Optional evidence upload
+          const fileInput = document.getElementById('evidence');
+          if (fileInput.files && fileInput.files[0]) {
+            const fd = new FormData();
+            fd.append('file', fileInput.files[0]);
+            fd.append('evidence_stage', 'submission');
+            try { await SMX_API.post(`/api/complaints/${resp.id}/evidence`, fd); } catch {}
+          }
+
+          // Reset form so user stays right here
+          document.getElementById('complaint-form').reset();
+          document.getElementById('contact_phone').value = user.mobile || '';
+          document.getElementById('lat_val').value = '';
+          document.getElementById('lng_val').value = '';
+
+          // Display localized green confirmation with ACTUAL backend department, ID, locality & status
+          const uncertain = resp.status === 'Awaiting Admin Review' || !resp.department_id;
+          const deptName = resp.department_name || '';
+          const msg = uncertain
+            ? SMX_I18N.t('sent_for_verification', 'Your complaint has been sent for department verification.')
+            : SMX_I18N.t('directed_to', `Your complaint has been directed to the ${deptName}.`, { dept: deptName });
+          const locShown = resp.village_name || resp.location_text || locality || '—';
+
+          confirmBox.innerHTML = `<strong>✓ ${SMX_UTILS.esc(msg)}</strong><br>
+            <span class="text-small">${SMX_UTILS.esc(SMX_I18N.t('complaint_id', 'Complaint ID'))}: <strong class="font-mono">${SMX_UTILS.esc(resp.complaint_code)}</strong>
+            &nbsp;•&nbsp; ${SMX_UTILS.esc(SMX_I18N.t('dept_assigned', 'Department'))}: <strong>${SMX_UTILS.esc(uncertain ? SMX_I18N.t('awaiting_verification', 'Pending Verification') : deptName)}</strong>
+            &nbsp;•&nbsp; ${SMX_UTILS.esc(SMX_I18N.t('location', 'Location'))}: <strong>${SMX_UTILS.esc(locShown)}</strong>
+            &nbsp;•&nbsp; ${SMX_UTILS.esc(SMX_I18N.t('complaint_status', 'Status'))}: ${SMX_UTILS.citizenStatusBadge(resp)}
+            &nbsp;•&nbsp; <a href="/citizen/complaints/${resp.id}" style="color:#065f46; text-decoration:underline;">${SMX_UTILS.esc(SMX_I18N.t('view_complaint', 'View Complaint'))}</a></span>`;
+          confirmBox.style.opacity = '1';
+          confirmBox.classList.remove('hidden');
+
+          hideTimer = setTimeout(() => {
+            confirmBox.style.opacity = '0';
+            setTimeout(() => confirmBox.classList.add('hidden'), 450);
+          }, 8000);
+        } catch (err) {
+          errBox.textContent = err.message;
+          errBox.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = SMX_I18N.t('btn_submit_complaint', 'Submit Complaint');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Region Management — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header"><div><h1>Region Management</h1></div></div>
+      <div class="card mb-3">
+        <h3>Create Region</h3>
+        <form id="reg-form" class="mt-2">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Code</label><input id="r-code" class="form-control" placeholder="CENTRAL" required></div>
+            <div class="form-group"><label class="form-label">Region Name</label><input id="r-name" class="form-control" placeholder="Central Zone" required></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">District</label><input id="r-dist" class="form-control"></div>
+            <div class="form-group"><label class="form-label">State</label><input id="r-state" class="form-control" value="Andhra Pradesh"></div>
+          </div>
+          <button type="submit" class="btn btn-saffron btn-sm">Add Region</button>
+        </form>
+      </div>
+      <div class="card"><div id="box" class="table-wrap"><span class="spinner"></span></div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/regions');
+      SMX_LAYOUT.renderPublicFooter();
+      async function load() {
+        const rows = await SMX_API.get('/api/admin/regions');
+        document.getElementById('box').innerHTML = `<table class="data-table">
+          <thead><tr><th>Code</th><th>Region</th><th>District / State</th><th>Officers</th><th>Complaints</th><th>Status</th></tr></thead>
+          <tbody>
+            ${rows.map(r => `<tr>
+              <td class="font-mono fw-600">${SMX_UTILS.esc(r.code)}</td>
+              <td class="fw-600">${SMX_UTILS.esc(r.name)}</td>
+              <td class="text-small">${SMX_UTILS.esc(r.district || '—')} / ${SMX_UTILS.esc(r.state || '—')}</td>
+              <td>${r.officer_count}</td><td>${r.complaint_count}</td>
+              <td>${r.is_active ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-gray">Inactive</span>'}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+      }
+      document.getElementById('reg-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await SMX_API.post('/api/admin/regions', {
+            code: document.getElementById('r-code').value.trim(),
+            name: document.getElementById('r-name').value.trim(),
+            district: document.getElementById('r-dist').value.trim() || null,
+            state: document.getElementById('r-state').value.trim() || null,
+          });
+          e.target.reset();
+          SMX_UTILS.toast('Region created.', 'success');
+          load();
+        } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+      });
+      load();
+    })();
+  </script>
+</body>
+</html>

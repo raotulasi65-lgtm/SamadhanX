@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Citizen Home Dashboard — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><h1 id="welcome-title">Dashboard</h1></div>
+        <div class="flex gap-1 flex-wrap">
+          <a href="/citizen/submit" class="btn btn-saffron" data-i18n="raise_complaint">+ Submit a Complaint</a>
+          <a href="/citizen/track" class="btn btn-outline" data-i18n="nav_track">Track Complaint</a>
+        </div>
+      </div>
+
+      <div id="delayed-banner" class="alert alert-danger hidden"></div>
+      <div id="verify-banner" class="alert alert-warning hidden"></div>
+
+      <div class="kpi-grid mb-3">
+        <div class="kpi-card"><div class="kpi-value" id="k-total">—</div><div class="kpi-label" data-i18n="total_submitted">My Complaints</div></div>
+        <div class="kpi-card amber"><div class="kpi-value" id="k-pending">—</div><div class="kpi-label" data-i18n="pending">Pending</div></div>
+        <div class="kpi-card info"><div class="kpi-value" id="k-progress">—</div><div class="kpi-label" data-i18n="in_progress">In Progress</div></div>
+        <div class="kpi-card danger"><div class="kpi-value" id="k-delayed">—</div><div class="kpi-label" data-i18n="delayed">Delayed</div></div>
+        <div class="kpi-card saffron"><div class="kpi-value" id="k-verify">—</div><div class="kpi-label">Needs Your Confirmation</div></div>
+        <div class="kpi-card green"><div class="kpi-value" id="k-resolved">—</div><div class="kpi-label" data-i18n="resolved">Resolved</div></div>
+      </div>
+
+      <div class="detail-grid">
+        <div class="card">
+          <div class="card-header">
+            <h3 data-i18n="my_complaints">My Complaints</h3>
+            <a href="/citizen/complaints" class="btn btn-outline btn-sm">View All</a>
+          </div>
+          <div id="recent-list" class="table-wrap"><div class="empty-state"><span class="spinner"></span></div></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 data-i18n="important_updates">Important Updates</h3>
+            <a href="/citizen/notifications" class="btn btn-outline btn-sm">See All</a>
+          </div>
+          <div id="recent-notifs"><div class="empty-state"><span class="spinner"></span></div></div>
+        </div>
+      </div>
+
+      <div class="card mt-3">
+        <div class="card-header">
+          <h3>Quick Actions</h3>
+          <a href="/citizen/help" class="btn btn-outline btn-sm" data-i18n="nav_help">Help and Support</a>
+        </div>
+        <div class="grid-2">
+          <a href="/citizen/submit" class="card" style="text-decoration:none; border-left:4px solid var(--saffron-500); margin:0;">
+            <h4>Submit a Complaint</h4>
+            <p class="text-xs text-secondary" style="margin:0;">File a complaint in your preferred language.</p>
+          </a>
+          <a href="/citizen/help" class="card" style="text-decoration:none; border-left:4px solid var(--green-600); margin:0;">
+            <h4>Help and Support</h4>
+            <p class="text-xs text-secondary" style="margin:0;">Helpline, FAQs, and filing support.</p>
+          </a>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['citizen']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/citizen/dashboard');
+      SMX_LAYOUT.renderPublicFooter();
+      document.getElementById('welcome-title').textContent = `${SMX_I18N.t('welcome', 'Welcome')}, ${user.full_name}`;
+
+      try {
+        const s = await SMX_API.get('/api/analytics/citizen/summary');
+        document.getElementById('k-total').textContent = s.total_complaints;
+        document.getElementById('k-pending').textContent = s.pending_complaints;
+        document.getElementById('k-progress').textContent = s.in_progress_complaints;
+        document.getElementById('k-delayed').textContent = s.overdue_complaints || 0;
+        document.getElementById('k-verify').textContent = s.awaiting_verification;
+        document.getElementById('k-resolved').textContent = s.verified_resolved;
+
+        if ((s.overdue_complaints || 0) > 0) {
+          const db = document.getElementById('delayed-banner');
+          db.innerHTML = `<strong>Delayed Complaint Alert:</strong> You have <strong>${s.overdue_complaints}</strong> complaint(s) past their expected resolution date. They have been prioritized automatically. <a href="/citizen/complaints"><strong>View Details →</strong></a>`;
+          db.classList.remove('hidden');
+        }
+        if (s.awaiting_verification > 0) {
+          const b = document.getElementById('verify-banner');
+          b.innerHTML = `<strong>Please Confirm Resolution:</strong> You have <strong>${s.awaiting_verification}</strong> complaint(s) marked resolved by the department. Please confirm whether your issue is solved. <a href="/citizen/reopen"><strong>Confirm or Reopen →</strong></a>`;
+          b.classList.remove('hidden');
+        }
+      } catch (e) { SMX_UTILS.toast(e.message, 'error'); }
+
+      try {
+        const data = await SMX_API.get('/api/complaints?limit=8');
+        const box = document.getElementById('recent-list');
+        if (!data.items.length) {
+          box.innerHTML = '<div class="empty-state">You have not submitted any complaints yet. <a href="/citizen/submit">Submit your first complaint</a>.</div>';
+        } else {
+          box.innerHTML = `
+            <table class="data-table">
+              <thead><tr><th>Complaint ID</th><th>Department Assigned</th><th>Expected Resolution</th><th>Complaint Status</th><th></th></tr></thead>
+              <tbody>
+                ${data.items.map(c => `
+                  <tr style="${c.is_delayed ? 'background:#fff5f5;' : ''}">
+                    <td>
+                      <div class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}</div>
+                      <div class="text-xs text-muted">${SMX_UTILS.esc(c.title || c.original_description_preview || '')}</div>
+                    </td>
+                    <td class="text-small">${SMX_UTILS.esc(c.department_name)}</td>
+                    <td class="text-xs">${SMX_UTILS.formatShortDate(c.estimated_resolution_date || c.due_date)}</td>
+                    <td>${SMX_UTILS.citizenStatusBadge(c)}</td>
+                    <td><a href="/citizen/complaints/${c.id}" class="btn btn-outline btn-sm">Open</a></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>`;
+        }
+      } catch (e) {
+        document.getElementById('recent-list').innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(e.message)}</div>`;
+      }
+
+      try {
+        const n = await SMX_API.get('/api/notifications?limit=6');
+        const nbox = document.getElementById('recent-notifs');
+        if (!n.items.length) {
+          nbox.innerHTML = '<div class="empty-state">No updates yet.</div>';
+        } else {
+          nbox.innerHTML = n.items.map(item => `
+            <div style="padding:0.65rem 0; border-bottom:1px solid var(--border-light);">
+              <div class="fw-600 text-small">${!item.is_read ? '<span class="badge badge-saffron">New</span> ' : ''}${SMX_UTILS.esc(item.title)}</div>
+              <div class="text-xs text-secondary">${SMX_UTILS.esc(item.message)}</div>
+              <div class="text-xs text-muted mt-1">${SMX_UTILS.formatDate(item.created_at)}</div>
+            </div>
+          `).join('');
+        }
+      } catch {}
+    })();
+  </script>
+</body>
+</html>

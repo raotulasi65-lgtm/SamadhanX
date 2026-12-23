@@ -1,0 +1,81 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Complaint Groups — SAMADHANX Officer</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1>Complaint Groups</h1>
+          
+        </div>
+      </div>
+      <div id="groups-box"><div class="card empty-state"><span class="spinner"></span> Loading complaint groups…</div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['officer']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/officer/groups');
+      SMX_LAYOUT.renderPublicFooter();
+
+      const box = document.getElementById('groups-box');
+      try {
+        const groups = await SMX_API.get('/api/officer/clusters');
+        if (!groups.length) {
+          box.innerHTML = '<div class="card empty-state">No grouped similar complaints identified in your jurisdiction yet.</div>';
+          return;
+        }
+        box.innerHTML = groups.map((g, idx) => `
+          <div class="card mb-2" style="border-left:4px solid var(--navy-800);">
+            <div class="flex justify-between items-center flex-wrap gap-1 mb-1">
+              <div>
+                <h3 style="margin:0;">${SMX_UTILS.esc(g.title)}</h3>
+                <div class="text-xs text-muted font-mono">${SMX_UTILS.esc(g.cluster_code)}</div>
+              </div>
+              <div class="flex gap-1">${SMX_UTILS.priorityBadge(g.priority)} ${SMX_UTILS.statusBadge(g.status)}</div>
+            </div>
+            <div class="grid-4 mt-2 mb-2 text-small" style="background:var(--navy-50); padding:0.75rem; border-radius:6px;">
+              <div><div class="text-xs text-muted">Related Complaints</div><strong class="text-navy">${g.related_count}</strong></div>
+              <div><div class="text-xs text-muted">Affected Locality</div><strong>${SMX_UTILS.esc(g.locality)}</strong></div>
+              <div><div class="text-xs text-muted">Department</div><strong>${SMX_UTILS.esc(g.department_name)}</strong></div>
+              <div><div class="text-xs text-muted">Status</div><strong>${SMX_UTILS.esc(g.status)}</strong></div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('rel-${idx}').classList.toggle('hidden')">View All Related Complaints (${g.complaints.length})</button>
+            <div id="rel-${idx}" class="hidden mt-2 table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Complaint ID</th><th>Citizen</th><th>Description</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                  ${g.complaints.map(c => `<tr>
+                    <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}</td>
+                    <td class="text-xs">${SMX_UTILS.esc(c.citizen_name || '—')}</td>
+                    <td class="text-xs">${SMX_UTILS.esc(c.original_description_preview || c.summary)}</td>
+                    <td>${SMX_UTILS.statusBadge(c.status)}</td>
+                    <td><a href="/officer/complaints/${c.id}" class="btn btn-primary btn-sm">Open</a></td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>`).join('');
+      } catch (err) {
+        box.innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(err.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+</html>

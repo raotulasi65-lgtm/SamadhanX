@@ -1,0 +1,79 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="breadcrumbs"><div class="container"><a href="/">Home</a> / Login</div></div>
+
+  <main id="main-content" class="section">
+    <div class="container" style="max-width:520px;">
+      <div class="card">
+        <h1 class="section-title">Portal Sign In</h1>
+        <p class="text-small text-secondary mb-2">Sign in with your account credentials.</p>
+
+        <div id="login-error" class="alert alert-danger hidden" role="alert"></div>
+
+        <form id="login-form">
+          <div class="form-group">
+            <label class="form-label" for="identifier">Email Address or Mobile Number <span class="req">*</span></label>
+            <input type="text" id="identifier" class="form-control" autocomplete="username" required placeholder="Enter email or mobile number">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="password">Password <span class="req">*</span></label>
+            <input type="password" id="password" class="form-control" autocomplete="current-password" required placeholder="Enter your password">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;" id="login-btn">Sign In</button>
+        </form>
+
+        <p class="text-small text-secondary mt-2" style="text-align:center;">
+          New citizen? <a href="/register"><strong>Create Account</strong></a>
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    SMX_LAYOUT.renderPublicHeader('/login');
+    SMX_LAYOUT.renderPublicFooter();
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('login-error');
+      const btn = document.getElementById('login-btn');
+      errBox.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Signing in…';
+      try {
+        const res = await SMX_API.post('/api/auth/login', {
+          identifier: document.getElementById('identifier').value.trim(),
+          password: document.getElementById('password').value,
+        });
+        SMX_API.setSession(res.access_token, res.user);
+        const nextUrl = SMX_UTILS.getQueryParam('next');
+        if (nextUrl && nextUrl.startsWith('/')) {
+          window.location.href = nextUrl;
+          return;
+        }
+        const role = res.user.role;
+        window.location.href = role === 'admin' ? '/admin/dashboard' : role === 'officer' ? '/officer/dashboard' : '/citizen/dashboard';
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Community Issues — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1 data-i18n="community_issues">Community Issues</h1>
+          
+        </div>
+        <a href="/citizen/submit" class="btn btn-saffron">+ Report an Issue</a>
+      </div>
+
+      <div id="issues-box"><div class="card empty-state"><span class="spinner"></span> Loading community issues…</div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['citizen']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/citizen/community-issues');
+      SMX_LAYOUT.renderPublicFooter();
+
+      const box = document.getElementById('issues-box');
+      try {
+        const items = await SMX_API.get('/api/complaints/community-issues');
+        if (!items.length) {
+          box.innerHTML = '<div class="card empty-state">No grouped community issues reported yet. If you face a local problem, submit a complaint and we will link related reports automatically.</div>';
+          return;
+        }
+        box.innerHTML = `<div class="grid-2">${items.map(it => `
+          <div class="card" style="border-top:4px solid var(--navy-700);">
+            <div class="flex justify-between items-center gap-1 mb-1">
+              <span class="font-mono text-xs text-muted">${SMX_UTILS.esc(it.cluster_code)}</span>
+              ${SMX_UTILS.priorityBadge(it.priority)}
+            </div>
+            <h3 style="margin-bottom:0.35rem;">${SMX_UTILS.esc(it.title)}</h3>
+            <p class="text-xs text-secondary">${SMX_UTILS.esc(it.summary || '')}</p>
+            <div class="grid-2 text-small mt-2" style="background:var(--navy-50); padding:0.7rem; border-radius:6px;">
+              <div><div class="text-xs text-muted">Affected Locality</div><strong>${SMX_UTILS.esc(it.locality)}</strong></div>
+              <div><div class="text-xs text-muted">Department</div><strong>${SMX_UTILS.esc(it.department_name)}</strong></div>
+              <div><div class="text-xs text-muted">Citizens Affected</div><strong class="text-navy">${it.affected_citizens} reports</strong></div>
+              <div><div class="text-xs text-muted">Status</div>${SMX_UTILS.statusBadge(it.status)}</div>
+            </div>
+          </div>`).join('')}</div>`;
+      } catch (err) {
+        box.innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(err.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+</html>

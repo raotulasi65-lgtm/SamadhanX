@@ -1,0 +1,552 @@
+"""
+Idempotent schema migration & reference data bootstrapper for SAMADHANX.
+Safely adds missing columns to existing SQLite/PostgreSQL tables and ensures
+new departments, categories, location hierarchies, and sample department
+employees exist without deleting or overwriting existing records.
+"""
+import json
+import logging
+from sqlalchemy import inspect, text
+from sqlalchemy.orm import Session
+
+from backend.auth import hash_password
+from backend.database import Base, SessionLocal, engine
+from backend.models import (
+    ComplaintCategory,
+    Department,
+    DepartmentEmployee,
+    District,
+    Mandal,
+    OfficerProfile,
+    Region,
+    User,
+    Village,
+    utcnow,
+)
+
+logger = logging.getLogger("samadhanx.migrations")
+
+# (table_name, column_name, sql_definition_sqlite_compatible)
+COLUMN_ADDITIONS = [
+    # complaint_clusters
+    ("complaint_clusters", "department_id", "INTEGER"),
+    ("complaint_clusters", "locality_name", "VARCHAR(200)"),
+    ("complaint_clusters", "priority", "VARCHAR(20) DEFAULT 'Medium'"),
+    ("complaint_clusters", "officer_notified_at", "DATETIME"),
+    # complaints
+    ("complaints", "submitted_language", "VARCHAR(20)"),
+    ("complaints", "translated_description", "TEXT"),
+    ("complaints", "translation_provider", "VARCHAR(60)"),
+    ("complaints", "translation_status", "VARCHAR(40)"),
+    ("complaints", "contact_phone", "VARCHAR(25)"),
+    ("complaints", "contact_email", "VARCHAR(255)"),
+    ("complaints", "state_name", "VARCHAR(120)"),
+    ("complaints", "district_id", "INTEGER"),
+    ("complaints", "district_name", "VARCHAR(120)"),
+    ("complaints", "mandal_id", "INTEGER"),
+    ("complaints", "mandal_name", "VARCHAR(120)"),
+    ("complaints", "village_id", "INTEGER"),
+    ("complaints", "village_name", "VARCHAR(150)"),
+    ("complaints", "department_hint_id", "INTEGER"),
+    ("complaints", "assigned_employee_id", "INTEGER"),
+    ("complaints", "delay_reason", "TEXT"),
+    ("complaints", "delayed_notified_at", "DATETIME"),
+    ("complaints", "deadline_alerted_at", "DATETIME"),
+    ("complaints", "estimated_resolution_date", "DATETIME"),
+    # complaint_assignments
+    ("complaint_assignments", "employee_id", "INTEGER"),
+    ("complaint_assignments", "employee_status", "VARCHAR(40)"),
+    ("complaint_assignments", "work_notes", "TEXT"),
+    # department_employees
+    ("department_employees", "is_available", "BOOLEAN DEFAULT 1"),
+    ("department_employees", "user_id", "INTEGER"),
+    # resolution_records
+    ("resolution_records", "work_completed", "TEXT"),
+    ("resolution_records", "resolution_date", "DATETIME"),
+    ("resolution_records", "remarks", "TEXT"),
+    ("resolution_records", "submission_type", "VARCHAR(40) DEFAULT 'employee_submission'"),
+    ("resolution_records", "approval_status", "VARCHAR(40) DEFAULT 'approved'"),
+    ("resolution_records", "approved_by_officer_id", "INTEGER"),
+    ("resolution_records", "approved_at", "DATETIME"),
+    ("resolution_records", "review_reason", "TEXT"),
+    ("resolution_records", "submitted_by_employee_name", "VARCHAR(150)"),
+]
+
+# Clean official names (remove "(Demo)" suffixes from existing rows idempotently)
+CLEAN_DEPARTMENT_NAMES = {
+    "ROADS": "Roads and Public Works Department",
+    "WATER": "Water Supply Department",
+    "ELECTRICITY": "Electrical Department",
+    "SANITATION": "Municipal and Sanitation Department",
+    "DRAINAGE": "Drainage and Sewerage Department",
+    "LIGHTING": "Street Lighting Department",
+    "HEALTH": "Health Department",
+    "TRANSPORT": "Public Transport Department",
+    "SERVICES": "Citizen Services Department",
+    "INFRA": "Public Infrastructure Department",
+    "EDUCATION": "Education Department",
+    "SOCIAL_WELFARE": "Social Welfare Department",
+    "POLICE": "Police Department",
+}
+
+CLEAN_REGION_NAMES = {
+    "NORTH": ("North Zone", "Visakhapatnam", "Andhra Pradesh"),
+    "SOUTH": ("South Zone", "NTR (Vijayawada)", "Andhra Pradesh"),
+    "EAST": ("East Zone", "Guntur", "Andhra Pradesh"),
+    "WEST": ("West Zone", "Tirupati", "Andhra Pradesh"),
+}
+
+# Dedicated officer accounts for the 5 major departments
+FIVE_DEPT_OFFICERS = [
+    ("water.officer@samadhanx.gov", "9000100001", "Lakshmi Narayana", "OFF-WT-01", "Assistant Executive Engineer", "WATER", "NORTH"),
+    ("electrical.officer@samadhanx.gov", "9000100002", "Suresh Reddy", "OFF-EL-01", "Divisional Electrical Engineer", "ELECTRICITY", "NORTH"),
+    ("municipal.officer@samadhanx.gov", "9000100003", "Raghava Rao", "OFF-MN-01", "Municipal Sanitation Officer", "SANITATION", "NORTH"),
+    ("roads.officer@samadhanx.gov", "9000100004", "Rajesh Verma", "OFF-RD-01", "Executive Engineer (PWD)", "ROADS", "NORTH"),
+    ("health.officer@samadhanx.gov", "9000100005", "Dr. Kavitha Devi", "OFF-HL-01", "District Health Officer", "HEALTH", "NORTH"),
+]
+
+# Additional required departments & categories (added only if missing)
+EXTRA_DEPARTMENTS = [
+    ("EDUCATION", "Education Department", "Government schools, teacher attendance, classrooms, scholarships, and educational facilities.", "education@samadhanx.demo", "1800-000-0111", 7),
+    ("SOCIAL_WELFARE", "Social Welfare Department", "Old-age pensions, ration cards, welfare benefits, and citizen subsidies.", "welfare@samadhanx.demo", "1800-000-0112", 10),
+    ("POLICE", "Police Department", "Public safety, law and order, patrolling, traffic safety, and emergency police assistance.", "police@samadhanx.demo", "1800-000-0113", 2),
+]
+
+EXTRA_CATEGORIES = [
+    (
+        "EDUCATION",
+        "Schools & Education",
+        "Government schools, missing teachers, broken classrooms, mid-day meals, textbooks, scholarships",
+        "EDUCATION",
+        "Medium",
+        7,
+        [
+            "school teacher absent classroom roof leaking students no books scholarship",
+            "పాఠశాలలో ఉపాధ్యాయులు లేరు తరగతి గది పాడైంది విద్య స్కాలర్‌షిప్",
+            "स्कूल में शिक्षक नहीं हैं कक्षा टूटी है शिक्षा छात्रवृत्ति",
+            "பள்ளியில் ஆசிரியர் இல்லை வகுப்பறை சேதம் கல்வி",
+            "ಶಾಲೆಯಲ್ಲಿ ಶಿಕ್ಷಕರಿಲ್ಲ ತರಗತಿ ಕೊಠಡಿ ಹಾಳಾಗಿದೆ ಶಿಕ್ಷಣ",
+            "സ്കൂളിൽ അധ്യാപകരില്ല ക്ലാസ് റൂം തകർന്നു വിദ്യാഭ്യാസം",
+            "शाळेत शिक्षक नाहीत वर्गखोली खराब शिक्षण",
+            "স্কুলে শিক্ষক নেই শ্রেণিকক্ষ নষ্ট শিক্ষা",
+        ],
+    ),
+    (
+        "SOCIAL_WELFARE",
+        "Pension, Ration & Welfare Benefits",
+        "Pension delay, ration card issues, welfare scheme benefits, subsidy pending",
+        "SOCIAL_WELFARE",
+        "Medium",
+        10,
+        [
+            "pension not received ration card issue welfare benefit subsidy pending",
+            "పెన్షన్ రాలేదు రేషన్ కార్డు సమస్య సంక్షేమ పథకం సహాయం",
+            "पेंशन नहीं मिली राशन कार्ड समस्या कल्याण योजना लाभ",
+            "ஓய்வூதியம் வரவில்லை ரேஷன் கார்டு பிரச்சினை நலத்திட்டம்",
+            "ಪಿಂಚಣಿ ಬಂದಿಲ್ಲ ರೇಷನ್ ಕಾರ್ಡ್ ಸಮಸ್ಯೆ ಕಲ್ಯಾಣ ಯೋಜನೆ",
+            "പെൻഷൻ ലഭിച്ചില്ല റേഷൻ കാർഡ് പ്രശ്നം ക്ഷേമ പദ്ധതി",
+            "पेन्शन मिळाले नाही रेशन कार्ड समस्या कल्याण योजना",
+            "পেনশন আসেনি রেশন কার্ড সমস্যা কল্যাণ প্রকল্প",
+        ],
+    ),
+    (
+        "POLICE_SAFETY",
+        "Police & Public Safety",
+        "Public safety concern, theft, night patrolling, traffic hazard, harassment, emergency safety",
+        "POLICE",
+        "High",
+        2,
+        [
+            "police public safety theft crime harassment patrol traffic danger",
+            "పోలీసు భద్రత దొంగతనం ప్రమాదం రక్షణ గస్తీ",
+            "पुलिस सुरक्षा चोरी अपराध गश्त खतरा",
+            "காவல்துறை பாதுகாப்பு திருட்டு குற்றம் ரோந்து",
+            "ಪೊಲೀಸ್ ಸುರಕ್ಷತೆ ಕಳ್ಳತನ ಅಪರಾಧ ಗಸ್ತು",
+            "പോലീസ് സുരക്ഷ മോഷണം കുറ്റകൃത്യം പട്രോളിംഗ്",
+            "पोलीस सुरक्षा चोरी गुन्हा गस्त",
+            "পুলিশ নিরাপত্তা চুরি অপরাধ টহল",
+        ],
+    ),
+]
+
+# Realistic Indian State -> District -> Mandal -> Village demo hierarchy
+LOCATION_SEED = [
+    {
+        "code": "VSP",
+        "name": "Visakhapatnam",
+        "state": "Andhra Pradesh",
+        "region_code": "NORTH",
+        "mandals": [
+            ("Visakhapatnam Rural", [("Madhurawada", "530048"), ("PM Palem", "530041"), ("Kommadi", "530048"), ("Rushikonda", "530045")]),
+            ("Gajuwaka", [("Gajuwaka Main", "530026"), ("Kurmannapalem", "530046"), ("Auto Nagar", "530012")]),
+            ("Bheemunipatnam", [("Bheemili Town", "531163"), ("Tagarapuvalasa", "531162")]),
+        ],
+    },
+    {
+        "code": "VJA",
+        "name": "NTR (Vijayawada)",
+        "state": "Andhra Pradesh",
+        "region_code": "SOUTH",
+        "mandals": [
+            ("Vijayawada Urban", [("Benz Circle", "520010"), ("Patamata", "520010"), ("Gunadala", "520004")]),
+            ("Ibrahimpatnam", [("Ibrahimpatnam Town", "521456"), ("Kondapalli", "521228")]),
+        ],
+    },
+    {
+        "code": "GNT",
+        "name": "Guntur",
+        "state": "Andhra Pradesh",
+        "region_code": "EAST",
+        "mandals": [
+            ("Guntur East", [("Arundelpet", "522002"), ("Brodipet", "522002"), ("Pattabhipuram", "522006")]),
+            ("Mangalagiri", [("Mangalagiri Town", "522503"), ("Tadepalli", "522501")]),
+        ],
+    },
+    {
+        "code": "TPT",
+        "name": "Tirupati",
+        "state": "Andhra Pradesh",
+        "region_code": "WEST",
+        "mandals": [
+            ("Tirupati Urban", [("Alipiri", "517507"), ("Korlagunta", "517501"), ("KT Road", "517501")]),
+            ("Chandragiri", [("Chandragiri Town", "517101"), ("Renigunta", "517520")]),
+        ],
+    },
+    {
+        "code": "HYD",
+        "name": "Hyderabad",
+        "state": "Telangana",
+        "region_code": "NORTH",
+        "mandals": [
+            ("Kukatpally", [("KPHB Colony", "500072"), ("Moosapet", "500018")]),
+            ("Serilingampally", [("Gachibowli", "500032"), ("Madhapur", "500081")]),
+        ],
+    },
+    {
+        "code": "CHN",
+        "name": "Chennai",
+        "state": "Tamil Nadu",
+        "region_code": "SOUTH",
+        "mandals": [
+            ("Mylapore", [("Mylapore East", "600004"), ("Alwarpet", "600018")]),
+            ("Adyar", [("Adyar Main", "600020"), ("Besant Nagar", "600090")]),
+        ],
+    },
+    {
+        "code": "BLR",
+        "name": "Bengaluru Urban",
+        "state": "Karnataka",
+        "region_code": "WEST",
+        "mandals": [
+            ("Bengaluru East", [("Whitefield", "560066"), ("Indiranagar", "560038")]),
+            ("Bengaluru South", [("Jayanagar", "560041"), ("Koramangala", "560034")]),
+        ],
+    },
+]
+
+DEMO_EMPLOYEES_BY_DEPT = {
+    "ROADS": [
+        ("EMP-RD-01", "Ramesh Naidu", "Assistant Engineer (Roads)", "ramesh.rd@samadhanx.gov", "9100001001"),
+        ("EMP-RD-02", "Kavitha Rao", "Junior Civil Inspector", "kavitha.rd@samadhanx.gov", "9100001002"),
+        ("EMP-RD-03", "Srinivasulu M", "Road Maintenance Supervisor", "srinivas.rd@samadhanx.gov", "9100001003"),
+        ("EMP-RD-04", "Venkata Rao P", "Asphalt Crew Lead", "venkata.rd@samadhanx.gov", "9100001004"),
+        ("EMP-RD-05", "Anand Kumar", "Site Survey Engineer", "anand.rd@samadhanx.gov", "9100001005"),
+        ("EMP-RD-06", "Swapna Reddy", "Quality Control Inspector", "swapna.rd@samadhanx.gov", "9100001006"),
+    ],
+    "WATER": [
+        ("EMP-WT-01", "Prasad Babu", "Pipeline Technician", "prasad.wt@samadhanx.gov", "9100002001"),
+        ("EMP-WT-02", "Anitha Devi", "Water Quality Inspector", "anitha.wt@samadhanx.gov", "9100002002"),
+        ("EMP-WT-03", "Venkatesh K", "Supply Line Supervisor", "venkatesh.wt@samadhanx.gov", "9100002003"),
+        ("EMP-WT-04", "Bhaskar Rao", "Pump Station Operator", "bhaskar.wt@samadhanx.gov", "9100002004"),
+        ("EMP-WT-05", "Narasimha M", "Valve Maintenance Lead", "narasimha.wt@samadhanx.gov", "9100002005"),
+        ("EMP-WT-06", "Swathi Kumari", "Distribution Inspector", "swathi.wt@samadhanx.gov", "9100002006"),
+    ],
+    "ELECTRICITY": [
+        ("EMP-EL-01", "Suresh Kumar", "Lineman Supervisor", "suresh.el@samadhanx.gov", "9100003001"),
+        ("EMP-EL-02", "Deepak Verma", "Substation Technician", "deepak.el@samadhanx.gov", "9100003002"),
+        ("EMP-EL-03", "Mohan Reddy", "Junior Electrical Engineer", "mohan.el@samadhanx.gov", "9100003003"),
+        ("EMP-EL-04", "Ravi Teja", "Transformer Maintenance Lead", "ravi.el@samadhanx.gov", "9100003004"),
+        ("EMP-EL-05", "Kiran Babu", "Pole Repair Technician", "kiran.el@samadhanx.gov", "9100003005"),
+        ("EMP-EL-06", "Jyothi S", "Grid Fault Inspector", "jyothi.el@samadhanx.gov", "9100003006"),
+    ],
+    "SANITATION": [
+        ("EMP-SN-01", "Raju Yadav", "Sanitation Inspector", "raju.sn@samadhanx.gov", "9100004001"),
+        ("EMP-SN-02", "Latha Kumari", "Waste Collection Coordinator", "latha.sn@samadhanx.gov", "9100004002"),
+        ("EMP-SN-03", "Gopal Krishna", "Ward Cleaning Supervisor", "gopal.sn@samadhanx.gov", "9100004003"),
+        ("EMP-SN-04", "Saroja Devi", "Solid Waste Inspector", "saroja.sn@samadhanx.gov", "9100004004"),
+        ("EMP-SN-05", "Naresh G", "Drainage Clearing Lead", "naresh.sn@samadhanx.gov", "9100004005"),
+        ("EMP-SN-06", "Madhavi R", "Sanitation Field Officer", "madhavi.sn@samadhanx.gov", "9100004006"),
+    ],
+    "DRAINAGE": [
+        ("EMP-DR-01", "Mahesh Sharma", "Drainage Maintenance Lead", "mahesh.dr@samadhanx.gov", "9100005001"),
+        ("EMP-DR-02", "Sunitha Nair", "Sewerage Inspector", "sunitha.dr@samadhanx.gov", "9100005002"),
+    ],
+    "LIGHTING": [
+        ("EMP-LT-01", "Harish G", "Streetlight Technician", "harish.lt@samadhanx.gov", "9100006001"),
+        ("EMP-LT-02", "Pavan Kalyan R", "LED Maintenance Officer", "pavan.lt@samadhanx.gov", "9100006002"),
+    ],
+    "HEALTH": [
+        ("EMP-HL-01", "Dr. Padma Latha", "Public Health Inspector", "padma.hl@samadhanx.gov", "9100007001"),
+        ("EMP-HL-02", "Dr. Aravind K", "Medical Field Officer", "aravind.hl@samadhanx.gov", "9100007002"),
+        ("EMP-HL-03", "Rekha Kumari", "Community Health Supervisor", "rekha.hl@samadhanx.gov", "9100007003"),
+        ("EMP-HL-04", "Sandeep Kumar", "Vector Control Lead", "sandeep.hl@samadhanx.gov", "9100007004"),
+        ("EMP-HL-05", "Vani Priya", "Clinic Inspection Officer", "vani.hl@samadhanx.gov", "9100007005"),
+        ("EMP-HL-06", "Murthy Rao", "Sanitary Health Worker", "murthy.hl@samadhanx.gov", "9100007006"),
+    ],
+    "EDUCATION": [
+        ("EMP-ED-01", "Narayana Murthy", "Mandal Education Officer", "narayana.ed@samadhanx.demo", "9100008001"),
+    ],
+    "SOCIAL_WELFARE": [
+        ("EMP-SW-01", "Sujatha K", "Welfare Scheme Coordinator", "sujatha.sw@samadhanx.demo", "9100009001"),
+    ],
+    "POLICE": [
+        ("EMP-PL-01", "SI Karthik Reddy", "Sub-Inspector (Public Safety)", "karthik.pl@samadhanx.demo", "9100010001"),
+    ],
+}
+
+
+def run_migrations() -> None:
+    """Create missing tables and safely add new nullable columns."""
+    Base.metadata.create_all(bind=engine)
+
+    insp = inspect(engine)
+    existing_tables = set(insp.get_table_names())
+
+    with engine.begin() as conn:
+        for table, col, sql_def in COLUMN_ADDITIONS:
+            if table not in existing_tables:
+                continue
+            existing_cols = {c["name"] for c in insp.get_columns(table)}
+            if col not in existing_cols:
+                try:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {sql_def}"))
+                    logger.info("Added column %s.%s", table, col)
+                except Exception as exc:
+                    logger.warning("Could not add column %s.%s: %s", table, col, exc)
+
+    # Seed reference data idempotently
+    db = SessionLocal()
+    try:
+        _ensure_reference_data(db)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.warning("Reference data bootstrap warning: %s", exc)
+    finally:
+        db.close()
+
+
+def _ensure_reference_data(db: Session) -> None:
+    from backend.config import settings
+    # Always guarantee an active initial admin account exists (uses configurable env vars)
+    if not db.query(User).filter(User.role == "admin", User.is_active == True).first():
+        existing_admin = db.query(User).filter(User.email == settings.INITIAL_ADMIN_EMAIL).first()
+        if existing_admin:
+            existing_admin.role = "admin"
+            existing_admin.is_active = True
+        else:
+            db.add(
+                User(
+                    email=settings.INITIAL_ADMIN_EMAIL,
+                    full_name=settings.INITIAL_ADMIN_NAME,
+                    password_hash=hash_password(settings.INITIAL_ADMIN_PASSWORD),
+                    role="admin",
+                    is_active=True,
+                    consent_accepted=True,
+                    consent_accepted_at=utcnow(),
+                )
+            )
+        db.flush()
+
+    # Only run department/location bootstrap if core departments exist (avoid interfering with empty fresh DB before seed_db)
+    existing_depts = {d.code: d for d in db.query(Department).all()}
+    if not existing_depts:
+        return
+
+    # 0. Remove "(Demo)" suffixes cleanly from departments and regions
+    for code, clean_name in CLEAN_DEPARTMENT_NAMES.items():
+        d = existing_depts.get(code)
+        if d and ("(Demo)" in (d.name or "") or d.name != clean_name):
+            conflict = db.query(Department).filter(Department.name == clean_name, Department.id != d.id).first()
+            if not conflict:
+                d.name = clean_name
+    for r in db.query(Region).all():
+        if r.code in CLEAN_REGION_NAMES:
+            rname, dist_n, state_n = CLEAN_REGION_NAMES[r.code]
+            if "(Demo)" in (r.name or "") or "Demo" in (r.name or "") or "Demo" in (r.state or ""):
+                conflict = db.query(Region).filter(Region.name == rname, Region.id != r.id).first()
+                if not conflict:
+                    r.name = rname
+                r.district = dist_n
+                r.state = state_n
+
+    # Also clean "(Demo ...)" labels from existing seeded user full names
+    for u in db.query(User).all():
+        if u.full_name and "(Demo" in u.full_name:
+            u.full_name = u.full_name.split("(Demo")[0].strip()
+
+    # 1. Extra departments
+    for code, name, desc, email, phone, sla in EXTRA_DEPARTMENTS:
+        if code not in existing_depts:
+            # Also check by name
+            by_name = db.query(Department).filter(Department.name == name).first()
+            if by_name:
+                existing_depts[code] = by_name
+                continue
+            d = Department(
+                code=code,
+                name=name,
+                description=desc,
+                contact_email=email,
+                contact_phone=phone,
+                sla_days=sla,
+                is_active=True,
+            )
+            db.add(d)
+            db.flush()
+            existing_depts[code] = d
+
+    # 2. Extra categories
+    existing_cats = {c.code for c in db.query(ComplaintCategory).all()}
+    for code, name, desc, dept_code, pri, sla, examples in EXTRA_CATEGORIES:
+        if code not in existing_cats and not db.query(ComplaintCategory).filter(ComplaintCategory.name == name).first():
+            dept = existing_depts.get(dept_code)
+            db.add(
+                ComplaintCategory(
+                    code=code,
+                    name=name,
+                    description=desc,
+                    department_id=dept.id if dept else None,
+                    default_priority=pri,
+                    sla_days=sla,
+                    semantic_examples=json.dumps(examples, ensure_ascii=False),
+                    is_active=True,
+                )
+            )
+
+    # 3. Regions map for linking districts
+    regions_by_code = {r.code: r for r in db.query(Region).all()}
+    existing_districts = {d.code: d for d in db.query(District).all()}
+    for spec in LOCATION_SEED:
+        dist = existing_districts.get(spec["code"])
+        if not dist:
+            reg = regions_by_code.get(spec["region_code"])
+            dist = District(
+                code=spec["code"],
+                name=spec["name"],
+                state=spec["state"],
+                region_id=reg.id if reg else None,
+                is_active=True,
+            )
+            db.add(dist)
+            db.flush()
+            existing_districts[spec["code"]] = dist
+        existing_mandals = {m.name: m for m in db.query(Mandal).filter(Mandal.district_id == dist.id).all()}
+        for m_name, villages in spec["mandals"]:
+            mandal = existing_mandals.get(m_name)
+            if not mandal:
+                mandal = Mandal(district_id=dist.id, name=m_name, is_active=True)
+                db.add(mandal)
+                db.flush()
+                existing_mandals[m_name] = mandal
+            existing_villages = {v.name for v in db.query(Village).filter(Village.mandal_id == mandal.id).all()}
+            for v_name, pincode in villages:
+                if v_name not in existing_villages:
+                    db.add(Village(mandal_id=mandal.id, name=v_name, pincode=pincode, is_active=True))
+
+    # 4. Demo department employees (linked to officers where available)
+    existing_emp_codes = {e.employee_code for e in db.query(DepartmentEmployee).all()}
+    officers_by_dept = {}
+    for op in db.query(OfficerProfile).all():
+        if op.department_id and op.department_id not in officers_by_dept:
+            officers_by_dept[op.department_id] = op
+
+    for dept_code, emp_list in DEMO_EMPLOYEES_BY_DEPT.items():
+        dept = existing_depts.get(dept_code)
+        if not dept:
+            continue
+        op = officers_by_dept.get(dept.id)
+        for emp_code, full_name, desig, email, mobile in emp_list:
+            if emp_code in existing_emp_codes:
+                continue
+            db.add(
+                DepartmentEmployee(
+                    employee_code=emp_code,
+                    full_name=full_name,
+                    designation=desig,
+                    email=email,
+                    mobile=mobile,
+                    department_id=dept.id,
+                    region_id=op.region_id if op else None,
+                    officer_user_id=op.user_id if op else None,
+                    is_available=True,
+                    is_active=True,
+                )
+            )
+            existing_emp_codes.add(emp_code)
+
+    # 5. Ensure dedicated department officer login accounts exist for the 5 major departments
+    for email, mobile, full_name, emp_code, desig, dcode, rcode in FIVE_DEPT_OFFICERS:
+        if db.query(User).filter(User.email == email).first():
+            continue
+        dept = existing_depts.get(dcode)
+        reg = regions_by_code.get(rcode)
+        if not dept:
+            continue
+        if db.query(User).filter(User.mobile == mobile).first():
+            mobile = None
+        u = User(
+            email=email,
+            mobile=mobile,
+            full_name=full_name,
+            password_hash=hash_password("Officer@123"),
+            role="officer",
+            is_active=True,
+            consent_accepted=True,
+            consent_accepted_at=utcnow(),
+        )
+        db.add(u)
+        db.flush()
+        if db.query(OfficerProfile).filter(OfficerProfile.employee_code == emp_code).first():
+            emp_code = f"{emp_code}-{u.id}"
+        db.add(
+            OfficerProfile(
+                user_id=u.id,
+                employee_code=emp_code,
+                designation=desig,
+                department_id=dept.id,
+                region_id=reg.id if reg else None,
+                is_available=True,
+            )
+        )
+
+    # 6. Ensure one field employee login per core department for end-to-end Submit Completed Work RBAC
+    first_emp_by_dept = {
+        "WATER": "EMP-WT-01",
+        "ELECTRICITY": "EMP-EL-01",
+        "SANITATION": "EMP-SN-01",
+        "ROADS": "EMP-RD-01",
+        "HEALTH": "EMP-HL-01",
+    }
+    for dcode, ecode in first_emp_by_dept.items():
+        emp = db.query(DepartmentEmployee).filter(DepartmentEmployee.employee_code == ecode).first()
+        if not emp or not emp.email:
+            continue
+        if emp.user_id:
+            continue
+        eu = db.query(User).filter(User.email == emp.email).first()
+        if not eu:
+            mob = emp.mobile if (emp.mobile and not db.query(User).filter(User.mobile == emp.mobile).first()) else None
+            eu = User(
+                email=emp.email,
+                mobile=mob,
+                full_name=emp.full_name,
+                password_hash=hash_password("Employee@123"),
+                role="employee",
+                is_active=True,
+                consent_accepted=True,
+                consent_accepted_at=utcnow(),
+            )
+            db.add(eu)
+            db.flush()
+        emp.user_id = eu.id

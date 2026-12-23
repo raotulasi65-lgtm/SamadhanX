@@ -1,0 +1,586 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Investigate Complaint — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <a href="/officer/complaints" class="text-small">← Back to Assigned Complaints</a>
+          <h1 id="o-title">Complaint Investigation</h1>
+        </div>
+        <div id="o-badges" class="flex gap-1 flex-wrap"></div>
+      </div>
+      <div id="detail-box"><div class="card empty-state"><span class="spinner"></span> Loading complaint…</div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['officer']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/officer/complaints');
+      SMX_LAYOUT.renderPublicFooter();
+      const id = SMX_UTILS.getPathId();
+      if (!id) {
+        document.getElementById('detail-box').innerHTML = '<div class="alert alert-danger">Invalid complaint ID.</div>';
+        return;
+      }
+
+      async function load() {
+        try {
+          const c = await SMX_API.get(`/api/complaints/${id}`);
+          document.getElementById('o-title').textContent = `${c.complaint_code} — Complaint Details`;
+          const canResolve = !['Citizen-Verified Resolved', 'Awaiting Citizen Verification', 'Resolution Submitted', 'Rejected'].includes(c.status);
+          const pendingRec = c.pending_approval_record || null;
+          document.getElementById('o-badges').innerHTML = `
+            ${pendingRec ? `<button type="button" class="btn btn-success btn-sm" id="top-approve-btn">✓ ${SMX_UTILS.esc(SMX_I18N.t('approve_completed_work', 'Approve Completed Work'))}</button>` : ''}
+            ${(!pendingRec && canResolve) ? `<button type="button" class="btn btn-success btn-sm" id="jump-resolve-btn">✓ ${SMX_UTILS.esc(SMX_I18N.t('mark_as_resolved', 'Mark as Resolved'))}</button>` : ''}
+            ${SMX_UTILS.statusBadge(c.status)}
+            ${SMX_UTILS.priorityBadge(c.priority)}
+            ${c.is_overdue ? '<span class="badge badge-danger">Overdue</span>' : ''}
+            ${c.reopen_count ? `<span class="badge badge-danger">${SMX_UTILS.esc(SMX_I18N.t('status_reopened_simple', 'Work Needs More Attention'))} (${c.reopen_count}×)</span>` : ''}
+          `;
+
+          const completionFiles = (c.evidence_files || []).filter(e => e.evidence_stage === 'completion' || e.evidence_stage === 'resolution');
+          const approvalCardHtml = (pendingRec || c.status === 'Awaiting Officer Approval') ? `
+            <div class="card mb-2" id="approval-card" style="border:2px solid var(--saffron-500); background:#fffaf4;">
+              <div class="card-header">
+                <h3>Review Completed Work</h3>
+                <span class="badge badge-saffron">${SMX_UTILS.esc(SMX_I18N.t('status_awaiting_officer', 'Waiting for Officer Approval'))}</span>
+              </div>
+              <div class="grid-2 text-small mb-1">
+                <div><span class="text-muted">Submitted By:</span> <strong>${SMX_UTILS.esc((pendingRec && pendingRec.submitted_by_employee_name) || c.assigned_employee_name || 'Field Employee')}</strong></div>
+                <div><span class="text-muted">Submitted On:</span> <strong>${SMX_UTILS.formatDate(pendingRec && pendingRec.created_at)}</strong></div>
+              </div>
+              <div class="text-small mb-1"><strong>Completion Description:</strong> ${SMX_UTILS.esc((pendingRec && pendingRec.explanation) || '')}</div>
+              ${(pendingRec && pendingRec.remarks) ? `<div class="text-small mb-1"><strong>Remarks:</strong> ${SMX_UTILS.esc(pendingRec.remarks)}</div>` : ''}
+              ${completionFiles.length ? `<div class="flex gap-1 flex-wrap mt-2 mb-2">${completionFiles.map(e => {
+                const isImg = (e.content_type || '').startsWith('image/');
+                return isImg
+                  ? `<div style="display:inline-flex;flex-direction:column;gap:0.25rem;"><img src="${e.download_url}" alt="${SMX_UTILS.esc(e.original_filename)}" style="max-width:200px;max-height:130px;border-radius:6px;border:1px solid var(--border);"><button type="button" class="btn btn-outline btn-sm" onclick="SMX_API.downloadFile('${e.download_url}', '${SMX_UTILS.esc(e.original_filename)}')">Download Photo</button></div>`
+                  : `<button type="button" class="btn btn-outline btn-sm" onclick="SMX_API.downloadFile('${e.download_url}', '${SMX_UTILS.esc(e.original_filename)}')">📎 ${SMX_UTILS.esc(e.original_filename)}</button>`;
+              }).join('')}</div>` : ''}
+              <div class="flex gap-1 flex-wrap mt-2">
+                <button type="button" class="btn btn-success btn-sm" id="approve-work-btn">✓ ${SMX_UTILS.esc(SMX_I18N.t('approve_completed_work', 'Approve Completed Work'))}</button>
+                <button type="button" class="btn btn-danger btn-sm" id="request-further-toggle">${SMX_UTILS.esc(SMX_I18N.t('request_further_work', 'Request Further Work'))}</button>
+              </div>
+              <form id="further-work-form" class="hidden mt-2" style="background:#fff5f5;padding:0.75rem;border-radius:6px;border:1px solid #fecaca;">
+                <label class="form-label text-small">Reason for Requesting Further Work <span class="req">*</span></label>
+                <textarea id="fw-reason" class="form-control mb-1" style="min-height:65px;" required minlength="3" placeholder="Explain what additional work is required…"></textarea>
+                <button type="submit" class="btn btn-danger btn-sm">Send Back to Employee</button>
+              </form>
+            </div>` : '';
+
+          document.getElementById('detail-box').innerHTML = `
+            ${approvalCardHtml}
+            <div class="detail-grid">
+              <div>
+                <div class="card mb-2">
+                  <h3>Original Complaint (${SMX_UTILS.esc(c.submitted_language_name || 'English')})</h3>
+                  <div class="original-text-box mt-1">${SMX_UTILS.esc(c.original_description)}</div>
+                  ${c.translated_description ? `<div class="mt-2" style="background:#f8fafc;border:1px solid var(--border);padding:0.65rem 0.85rem;border-radius:5px;"><div class="text-xs fw-600 text-muted">English Translation:</div><div class="text-small mt-1">${SMX_UTILS.esc(c.translated_description)}</div></div>` : ''}
+                  <div class="grid-2 mt-2 text-small">
+                    <div><span class="text-muted">Citizen:</span> <strong>${SMX_UTILS.esc(c.citizen_name || '—')}</strong></div>
+                    <div><span class="text-muted">Contact:</span> <strong>${SMX_UTILS.esc(c.contact_phone || c.citizen_mobile || c.contact_email || '—')}</strong></div>
+                    <div><span class="text-muted">Location:</span> <strong>${SMX_UTILS.esc(c.village_name || c.location_text || 'Not specified')}</strong></div>
+                    <div><span class="text-muted">Date Submitted:</span> <strong>${SMX_UTILS.formatShortDate(c.created_at)}</strong></div>
+                    <div><span class="text-muted">Expected Date:</span> <strong>${SMX_UTILS.formatShortDate(c.estimated_resolution_date || c.due_date)}</strong></div>
+                    <div><span class="text-muted">Assigned Employee:</span> <strong>${SMX_UTILS.esc(c.assigned_employee_name || 'Unassigned')}</strong></div>
+                  </div>
+                </div>
+
+                <div class="card mb-2" style="border-left:4px solid var(--navy-700);">
+                  <h3>Assign to Department Employee &amp; Update Deadline</h3>
+                  <form id="emp-assign-form" class="mt-1">
+                    <div class="form-row">
+                      <div class="form-group">
+                        <label class="form-label">Department Member</label>
+                        <select id="ea-emp" class="form-control"><option value="">Loading team…</option></select>
+                      </div>
+                      <div class="form-group">
+                        <label class="form-label">Estimated Resolution Date</label>
+                        <input type="date" id="ea-due" class="form-control" value="${(c.estimated_resolution_date || c.due_date || '').slice(0,10)}">
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Work Instructions / Delay Reason</label>
+                      <input type="text" id="ea-note" class="form-control" value="${SMX_UTILS.esc(c.delay_reason || '')}" placeholder="Inspect site and resolve…">
+                    </div>
+                    <div class="flex gap-1 flex-wrap">
+                      <button type="submit" class="btn btn-primary btn-sm">Assign to Employee</button>
+                      <button type="button" class="btn btn-outline btn-sm" id="save-eta-btn">Save Deadline / Delay Reason</button>
+                    </div>
+                  </form>
+                </div>
+
+                <div class="card mb-2">
+                  <h3>Update Work Status</h3>
+                  <form id="status-form" class="mt-1">
+                    <div class="form-row">
+                      <div class="form-group">
+                        <label class="form-label" for="u-status">Status</label>
+                        <select id="u-status" class="form-control">
+                          <option value="In Progress">Work in Progress</option>
+                          <option value="Pending">Pending</option>
+                          <option value="Awaiting Additional Information">Request More Information</option>
+                          <option value="Escalated">Sent for Further Attention</option>
+                          <option value="Rejected">Rejected</option>
+                        </select>
+                      </div>
+                      <div class="form-group">
+                        <label class="form-label" for="u-priority">Review Priority</label>
+                        <select id="u-priority" class="form-control">
+                          ${['Low','Medium','High','Urgent'].map(p => `<option value="${p}" ${c.priority === p ? 'selected' : ''}>${p}</option>`).join('')}
+                        </select>
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="u-note">Progress Note / Info Request <span class="req">*</span></label>
+                      <textarea id="u-note" class="form-control" style="min-height:80px;" required placeholder="Describe field inspection findings or ask the citizen for specific details…"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">Update Status</button>
+                  </form>
+                </div>
+
+                ${canResolve && !pendingRec ? `
+                <div class="card mb-2" style="border-left:4px solid var(--saffron-500);">
+                  <h3>${SMX_UTILS.esc(SMX_I18N.t('submit_completed_work', 'Submit Completed Work'))}</h3>
+                  <p class="text-xs text-muted">Field employee submits finished work for review. Status changes to <strong>Waiting for Officer Approval</strong> (not auto-approved).</p>
+                  <form id="submit-work-form" class="mt-1">
+                    <div class="form-group">
+                      <label class="form-label" for="sw-desc">Completion Description <span class="req">*</span></label>
+                      <textarea id="sw-desc" class="form-control" style="min-height:80px;" required minlength="5" placeholder="Describe the completed field work…"></textarea>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-group"><label class="form-label" for="sw-remarks">Remarks (Optional)</label><input type="text" id="sw-remarks" class="form-control"></div>
+                      <div class="form-group"><label class="form-label" for="sw-emp">Employee</label><select id="sw-emp" class="form-control"><option value="">Use assigned employee</option></select></div>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="sw-file">Completion Photograph / Document (Optional)</label>
+                      <input type="file" id="sw-file" class="form-control" accept=".jpg,.jpeg,.png,.pdf,.webp,.txt">
+                    </div>
+                    <button type="submit" class="btn btn-saffron btn-sm">↑ ${SMX_UTILS.esc(SMX_I18N.t('submit_completed_work', 'Submit Completed Work'))}</button>
+                  </form>
+                </div>` : ''}
+
+                <div class="card mb-2" id="resolve-card" style="border-top:3px solid var(--green-600);">
+                  <h3>${SMX_UTILS.esc(SMX_I18N.t('mark_as_resolved', 'Mark as Resolved'))}</h3>
+                  ${canResolve ? `
+                  <p class="text-xs text-muted">Changes status to <strong>Waiting for Your Confirmation</strong>. Only the citizen can close the complaint.</p>
+                  <form id="res-form" class="mt-1">
+                    <div class="form-group">
+                      <label class="form-label" for="r-exp">Resolution Description <span class="req">*</span></label>
+                      <textarea id="r-exp" class="form-control" style="min-height:90px;" required minlength="10" placeholder="Clearly explain what was fixed, where, and how it resolves the reported problem…"></textarea>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-group"><label class="form-label" for="r-work">${SMX_UTILS.esc(SMX_I18N.t('work_completed', 'Work Completed'))}</label><input type="text" id="r-work" class="form-control" placeholder="e.g., Replaced damaged pipeline valve"></div>
+                      <div class="form-group"><label class="form-label" for="r-date">${SMX_UTILS.esc(SMX_I18N.t('resolution_date', 'Date of Completion'))}</label><input type="date" id="r-date" class="form-control" value="${new Date().toISOString().slice(0,10)}"></div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-group"><label class="form-label" for="r-remarks">${SMX_UTILS.esc(SMX_I18N.t('officer_remarks', 'Remarks'))} (Optional)</label><input type="text" id="r-remarks" class="form-control"></div>
+                      <div class="form-group"><label class="form-label" for="r-action">Preventive Steps / Action (Optional)</label><input type="text" id="r-action" class="form-control"></div>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="r-file">Supporting Photographs / Documents (Optional)</label>
+                      <input type="file" id="r-file" class="form-control" accept=".jpg,.jpeg,.png,.pdf,.webp,.txt">
+                    </div>
+                    <button type="submit" class="btn btn-success btn-sm">✓ ${SMX_UTILS.esc(SMX_I18N.t('mark_as_resolved', 'Mark as Resolved'))}</button>
+                  </form>` : `<div class="alert alert-info mt-1" style="margin-bottom:0;">${c.status === 'Awaiting Citizen Verification' ? 'Successfully resolved — Waiting for Your Confirmation from citizen.' : c.status === 'Citizen-Verified Resolved' ? 'Citizen Verification Completed.' : 'Resolution submission is not available for the current status.'}</div>`}
+                  ${c.resolution_records && c.resolution_records.length ? `
+                    <div class="mt-2" style="border-top:1px solid var(--border-light); padding-top:0.65rem;">
+                      <div class="text-xs fw-700 text-muted mb-1">Work Submission &amp; Resolution History (${c.resolution_records.length})</div>
+                      ${c.resolution_records.map(rr => `
+                        <div class="text-xs mb-1" style="background:#f8fff9; border:1px solid #bbf7d0; padding:0.45rem 0.6rem; border-radius:4px;">
+                          <div><strong>${SMX_UTILS.esc(rr.submitted_by_employee_name || rr.officer_name)}</strong> • ${SMX_UTILS.formatDate(rr.resolution_date || rr.created_at)} <span class="badge ${rr.approval_status === 'approved' ? 'badge-green' : rr.approval_status === 'further_work_requested' ? 'badge-danger' : 'badge-saffron'}">${SMX_UTILS.esc(rr.approval_status === 'pending' ? 'Waiting for Officer Approval' : rr.approval_status === 'further_work_requested' ? 'Further Work Requested' : 'Approved')}</span> ${rr.citizen_verified ? '<span class="badge badge-green">Citizen Verification Completed</span>' : ''}</div>
+                          <div>${SMX_UTILS.esc(rr.explanation || '')}</div>
+                          ${rr.remarks ? `<div class="text-muted">Remarks: ${SMX_UTILS.esc(rr.remarks)}</div>` : ''}
+                          ${rr.review_reason ? `<div class="text-danger">Officer Review Note: ${SMX_UTILS.esc(rr.review_reason)}</div>` : ''}
+                        </div>`).join('')}
+                    </div>` : ''}
+                </div>
+
+                <div class="card mb-2">
+                  <h3>Activity, Responses &amp; Internal Notes</h3>
+                  ${c.responses.length ? c.responses.map(r => `
+                    <div style="border-left:3px solid ${r.is_internal ? 'var(--amber-600)' : r.response_type === 'resolution' ? 'var(--green-600)' : 'var(--navy-700)'}; padding:0.55rem 0.85rem; margin-bottom:0.65rem; background:${r.is_internal ? '#fffdf5' : 'var(--surface-alt)'};">
+                      <div class="flex justify-between text-xs text-muted">
+                        <strong>${SMX_UTILS.esc(r.author_name)} • ${SMX_UTILS.esc(r.response_type.replace(/_/g, ' '))}${r.is_internal ? ' (INTERNAL)' : ''}</strong>
+                        <span>${SMX_UTILS.formatDate(r.created_at)}</span>
+                      </div>
+                      <div class="text-small mt-1" style="white-space:pre-wrap;">${SMX_UTILS.esc(r.message)}</div>
+                    </div>
+                  `).join('') : '<div class="text-small text-muted mb-2">No notes yet.</div>'}
+                  <form id="note-form" class="mt-2">
+                    <textarea id="n-msg" class="form-control mb-1" style="min-height:65px;" required placeholder="Add internal note (hidden from citizen)…"></textarea>
+                    <button type="submit" class="btn btn-outline btn-sm">Save Internal Note</button>
+                  </form>
+                </div>
+              </div>
+
+              <div>
+
+                <div class="card mb-2" style="border-left:4px solid var(--amber-600);">
+                  <h3 data-i18n="incorrect_dept_title">Incorrect Department — Reassign</h3>
+                  <form id="reassign-dept-form" class="mt-1">
+                    <div class="form-group">
+                      <label class="form-label" for="rd-dept" data-i18n="select_correct_dept">Select Correct Department</label>
+                      <select id="rd-dept" class="form-control"><option value="">Loading departments…</option></select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="rd-reason" data-i18n="reassign_reason">Reason for Reassignment <span class="req">*</span></label>
+                      <textarea id="rd-reason" class="form-control" style="min-height:65px;" required minlength="3" placeholder="Explain why this complaint belongs to another department…"></textarea>
+                    </div>
+                    <div class="flex gap-1 flex-wrap">
+                      <button type="submit" class="btn btn-saffron btn-sm" id="rd-reassign-btn" data-i18n="btn_reassign_dept">Incorrect Department — Forward</button>
+                      <button type="button" class="btn btn-outline btn-sm" id="rd-verify-btn" data-i18n="btn_send_verification">Send for Verification</button>
+                    </div>
+                  </form>
+                </div>
+
+                <div class="card mb-2" style="border-left:4px solid var(--navy-700);">
+                  <h3>${SMX_UTILS.esc(SMX_I18N.t('recommend_transfer', 'Recommend Transfer'))}</h3>
+                  <div class="text-xs text-muted mb-1">Current Department: <strong>${SMX_UTILS.esc(c.department_name || 'Unassigned')}</strong></div>
+                  <form id="rec-transfer-form" class="mt-1">
+                    <div class="form-group">
+                      <label class="form-label" for="rt-dept">Target Department <span class="req">*</span></label>
+                      <select id="rt-dept" class="form-control" required><option value="">Loading departments…</option></select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="rt-reason">Transfer Reason <span class="req">*</span></label>
+                      <textarea id="rt-reason" class="form-control" style="min-height:65px;" required minlength="3" placeholder="Explain why this complaint should be transferred…"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">${SMX_UTILS.esc(SMX_I18N.t('recommend_transfer', 'Recommend Transfer'))} (Pending Approval)</button>
+                  </form>
+                  ${c.department_transfers && c.department_transfers.length ? `
+                    <div class="mt-2" style="border-top:1px solid var(--border-light); padding-top:0.5rem;">
+                      <div class="text-xs fw-700 text-muted mb-1">Transfer History</div>
+                      ${c.department_transfers.map(t => `<div class="text-xs mb-1"><strong>${SMX_UTILS.esc(t.original_department_name)} → ${SMX_UTILS.esc(t.final_department_name || t.recommended_department_name || 'Admin Review')}</strong> <span class="badge ${t.transfer_status === 'pending' ? 'badge-amber' : t.transfer_status === 'rejected' ? 'badge-danger' : 'badge-green'}">${SMX_UTILS.esc(t.transfer_status)}</span><div class="text-muted">${SMX_UTILS.esc(t.reason)}</div></div>`).join('')}
+                    </div>` : ''}
+                </div>
+
+                <div class="card mb-2">
+                  <h3>Recommend Escalation</h3>
+                  <form id="esc-form" class="mt-1">
+                    <div class="form-group">
+                      <textarea id="esc-reason" class="form-control" style="min-height:60px;" required placeholder="Explain why this needs senior escalation…"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-outline btn-sm">Send Escalation to Admin</button>
+                  </form>
+                </div>
+
+                <div class="card mb-2">
+                  <h3>Evidence Files</h3>
+                  ${c.evidence_files.length ? c.evidence_files.map(e => `
+                    <div class="flex justify-between items-center" style="padding:0.4rem 0; border-bottom:1px solid var(--border-light);">
+                      <div class="text-xs"><strong>${SMX_UTILS.esc(e.original_filename)}</strong><br>${SMX_UTILS.esc(e.evidence_stage)} • ${SMX_UTILS.formatBytes(e.file_size_bytes)}</div>
+                      <button type="button" class="btn btn-outline btn-sm" onclick="SMX_API.downloadFile('${e.download_url}', '${SMX_UTILS.esc(e.original_filename)}')">Download</button>
+                    </div>
+                  `).join('') : '<div class="text-xs text-muted">No files attached.</div>'}
+                </div>
+
+                <div class="card mb-2">
+                  <h3>${SMX_UTILS.esc(SMX_I18N.t('status_timeline', 'Status Timeline'))}</h3>
+                  ${Array.isArray(c.status_timeline) && c.status_timeline.length ? `
+                    <ul class="timeline-stepper">
+                      ${c.status_timeline.map(st => {
+                        const stateLabel = SMX_I18N.t('tl_state_' + st.state, st.state === 'completed' ? 'Completed' : st.state === 'current' ? 'Current' : st.state === 'reopened' ? 'Reopened' : 'Pending');
+                        const stageLabel = SMX_I18N.t('tl_' + st.key, st.label);
+                        const icon = st.state === 'completed' ? '✓' : st.state === 'current' ? '●' : st.state === 'reopened' ? '!' : '○';
+                        return `<li class="tl-step ${SMX_UTILS.esc(st.state)}">
+                          <div class="tl-dot">${icon}</div>
+                          <div class="tl-body">
+                            <div class="tl-label">${SMX_UTILS.esc(stageLabel)} <span class="tl-chip">${SMX_UTILS.esc(stateLabel)}</span></div>
+                            ${st.timestamp ? `<div class="tl-meta">${SMX_UTILS.formatDate(st.timestamp)}</div>` : ''}
+                          </div>
+                        </li>`;
+                      }).join('')}
+                    </ul>` : '<div class="text-xs text-muted">No milestones yet.</div>'}
+                </div>
+
+                <div class="card">
+                  <h3>Status History</h3>
+                  <ul class="timeline mt-2">
+                    ${c.status_history.map(h => `
+                      <li class="timeline-item ${h.to_status === 'Citizen-Verified Resolved' ? 'resolved' : h.to_status === 'Reopened' ? 'reopened' : ''}">
+                        <div class="fw-600 text-small">${SMX_UTILS.esc(SMX_I18N.statusLabel(h.to_status))}</div>
+                        <div class="text-xs text-secondary">${SMX_UTILS.esc(h.note || '')}</div>
+                        <div class="timeline-meta">${SMX_UTILS.esc(h.changed_by_name)} • ${SMX_UTILS.formatDate(h.created_at)}</div>
+                      </li>
+                    `).join('')}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          `;
+
+          // Load department team dropdown for employee assignment
+          try {
+            const team = await SMX_API.get('/api/officer/team');
+            const esel = document.getElementById('ea-emp');
+            const swEmp = document.getElementById('sw-emp');
+            const empOpts = team.map(e => `<option value="${e.id}" ${c.assigned_employee_id === e.id ? 'selected' : ''}>${SMX_UTILS.esc(e.full_name)} (${SMX_UTILS.esc(e.employee_code)})</option>`).join('');
+            if (esel) esel.innerHTML = '<option value="">Select department member</option>' + empOpts;
+            if (swEmp) swEmp.innerHTML = '<option value="">Use assigned employee</option>' + empOpts;
+          } catch {}
+
+          const eaForm = document.getElementById('emp-assign-form');
+          if (eaForm) {
+            eaForm.addEventListener('submit', async (e) => {
+              e.preventDefault();
+              const eid = document.getElementById('ea-emp').value;
+              if (!eid) return SMX_UTILS.toast('Select a department employee first.', 'error');
+              try {
+                await SMX_API.post(`/api/officer/complaints/${id}/assign-employee`, {
+                  employee_id: parseInt(eid, 10),
+                  estimated_resolution_date: document.getElementById('ea-due').value || null,
+                  instructions: document.getElementById('ea-note').value.trim() || null,
+                });
+                SMX_UTILS.toast('Complaint assigned to department employee.', 'success');
+                load();
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          }
+
+          const etaBtn = document.getElementById('save-eta-btn');
+          if (etaBtn) {
+            etaBtn.addEventListener('click', async () => {
+              try {
+                await SMX_API.put(`/api/officer/complaints/${id}/details`, {
+                  estimated_resolution_date: document.getElementById('ea-due').value || null,
+                  delay_reason: document.getElementById('ea-note').value.trim() || null,
+                });
+                SMX_UTILS.toast('Deadline / delay reason saved.', 'success');
+                load();
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          }
+
+          document.getElementById('status-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+              await SMX_API.post(`/api/complaints/${id}/status`, {
+                status: document.getElementById('u-status').value,
+                priority: document.getElementById('u-priority').value,
+                note: document.getElementById('u-note').value.trim(),
+                is_public: true,
+              });
+              SMX_UTILS.toast('Status updated.', 'success');
+              load();
+            } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+          });
+
+          document.getElementById('note-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+              await SMX_API.post(`/api/complaints/${id}/notes`, {
+                message: document.getElementById('n-msg').value.trim(),
+                response_type: 'internal_note',
+                is_internal: true,
+              });
+              SMX_UTILS.toast('Internal note saved.', 'success');
+              load();
+            } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+          });
+
+          const jumpResolve = document.getElementById('jump-resolve-btn');
+          if (jumpResolve) {
+            jumpResolve.addEventListener('click', () => {
+              const rc = document.getElementById('resolve-card');
+              if (rc) rc.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              const re = document.getElementById('r-exp');
+              if (re) setTimeout(() => re.focus(), 300);
+            });
+          }
+
+          const swForm = document.getElementById('submit-work-form');
+          if (swForm) {
+            swForm.addEventListener('submit', async (e) => {
+              e.preventDefault();
+              try {
+                const sf = document.getElementById('sw-file');
+                if (sf && sf.files && sf.files[0]) {
+                  const fd = new FormData();
+                  fd.append('file', sf.files[0]);
+                  fd.append('evidence_stage', 'completion');
+                  await SMX_API.post(`/api/complaints/${id}/evidence`, fd);
+                }
+                const empVal = document.getElementById('sw-emp').value;
+                const res = await SMX_API.post(`/api/officer/complaints/${id}/submit-work`, {
+                  completion_description: document.getElementById('sw-desc').value.trim(),
+                  remarks: document.getElementById('sw-remarks').value.trim() || null,
+                  employee_id: empVal ? parseInt(empVal, 10) : null,
+                });
+                SMX_UTILS.toast(res.message || 'Completed work submitted. Waiting for Officer Approval.', 'success');
+                load();
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          }
+
+          async function doApproveWork() {
+            try {
+              const res = await SMX_API.post(`/api/officer/complaints/${id}/approve-work`, {
+                resolution_record_id: pendingRec ? pendingRec.id : null,
+              });
+              SMX_UTILS.toast(res.message || 'Completed work approved! Sent to citizen for confirmation.', 'success');
+              load();
+            } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+          }
+          const approveBtn = document.getElementById('approve-work-btn');
+          if (approveBtn) approveBtn.addEventListener('click', doApproveWork);
+          const topApproveBtn = document.getElementById('top-approve-btn');
+          if (topApproveBtn) topApproveBtn.addEventListener('click', doApproveWork);
+
+          const fwToggle = document.getElementById('request-further-toggle');
+          if (fwToggle) {
+            fwToggle.addEventListener('click', () => {
+              document.getElementById('further-work-form').classList.toggle('hidden');
+            });
+          }
+          const fwForm = document.getElementById('further-work-form');
+          if (fwForm) {
+            fwForm.addEventListener('submit', async (e) => {
+              e.preventDefault();
+              try {
+                const res = await SMX_API.post(`/api/officer/complaints/${id}/request-further-work`, {
+                  resolution_record_id: pendingRec ? pendingRec.id : null,
+                  reason: document.getElementById('fw-reason').value.trim(),
+                });
+                SMX_UTILS.toast(res.message || 'Complaint sent back for further work.', 'success');
+                load();
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          }
+
+          const resForm = document.getElementById('res-form');
+          if (resForm) {
+            resForm.addEventListener('submit', async (e) => {
+              e.preventDefault();
+              try {
+                const rf = document.getElementById('r-file');
+                if (rf && rf.files && rf.files[0]) {
+                  const fd = new FormData();
+                  fd.append('file', rf.files[0]);
+                  fd.append('evidence_stage', 'resolution');
+                  await SMX_API.post(`/api/complaints/${id}/evidence`, fd);
+                }
+                await SMX_API.post(`/api/complaints/${id}/resolution`, {
+                  explanation: document.getElementById('r-exp').value.trim(),
+                  work_completed: document.getElementById('r-work').value.trim() || null,
+                  resolution_date: document.getElementById('r-date').value || null,
+                  remarks: document.getElementById('r-remarks').value.trim() || null,
+                  action_taken: document.getElementById('r-action').value.trim() || null,
+                });
+                SMX_UTILS.toast('Marked as resolved! Waiting for Your Confirmation from the citizen.', 'success');
+                load();
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          }
+
+          // Dynamically fetch ALL active departments from backend for both Recommend Transfer & Direct Reassign
+          try {
+            const depts = await SMX_API.get('/api/officer/departments');
+            const optionsHtml = '<option value="">Select department…</option>' +
+              depts.map(d => `<option value="${d.id}" ${d.id === c.department_id ? 'disabled' : ''}>${SMX_UTILS.esc(d.name)}${d.id === c.department_id ? ' (Current)' : ''}</option>`).join('');
+            const rtSel = document.getElementById('rt-dept');
+            if (rtSel) rtSel.innerHTML = optionsHtml;
+            const rdSel = document.getElementById('rd-dept');
+            if (rdSel) {
+              rdSel.innerHTML = '<option value="">Select correct department…</option>' +
+                depts.filter(d => d.id !== c.department_id).map(d => `<option value="${d.id}">${SMX_UTILS.esc(d.name)}</option>`).join('');
+            }
+          } catch {}
+
+          const rtForm = document.getElementById('rec-transfer-form');
+          if (rtForm) {
+            rtForm.addEventListener('submit', async (e) => {
+              e.preventDefault();
+              const sel = document.getElementById('rt-dept');
+              const targetId = sel.value;
+              const targetName = sel.options[sel.selectedIndex]?.text || 'selected department';
+              const reason = document.getElementById('rt-reason').value.trim();
+              if (!targetId) return SMX_UTILS.toast('Please select a target department.', 'error');
+              if (!reason) return SMX_UTILS.toast('Please enter a transfer reason.', 'error');
+              if (!confirm(`Recommend transferring ${c.complaint_code} to ${targetName}? This will remain pending until approved.`)) return;
+              try {
+                const res = await SMX_API.post(`/api/officer/complaints/${id}/recommend-transfer`, {
+                  recommended_department_id: parseInt(targetId, 10),
+                  reason,
+                });
+                SMX_UTILS.toast(res.message || 'Transfer recommendation submitted.', 'success');
+                load();
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          }
+
+          const rdForm = document.getElementById('reassign-dept-form');
+          if (rdForm) {
+            rdForm.addEventListener('submit', async (e) => {
+              e.preventDefault();
+              const targetId = document.getElementById('rd-dept').value;
+              const reason = document.getElementById('rd-reason').value.trim();
+              if (!targetId) return SMX_UTILS.toast('Please select the correct department.', 'error');
+              if (!reason) return SMX_UTILS.toast('Please provide a reason for reassignment.', 'error');
+              if (!confirm(`Directly reassign ${c.complaint_code} to another department?`)) return;
+              try {
+                const res = await SMX_API.post(`/api/officer/complaints/${id}/reassign-department`, {
+                  target_department_id: parseInt(targetId, 10),
+                  reason,
+                  send_for_admin_verification: false,
+                });
+                SMX_UTILS.toast(res.message || 'Complaint reassigned.', 'success');
+                setTimeout(() => { window.location.href = '/officer/complaints'; }, 900);
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          }
+
+          const rdVerifyBtn = document.getElementById('rd-verify-btn');
+          if (rdVerifyBtn) {
+            rdVerifyBtn.addEventListener('click', async () => {
+              const reason = document.getElementById('rd-reason').value.trim() || 'Uncertain department — sent for verification.';
+              if (!confirm(`Directly reassign ${c.complaint_code} to another department?`)) return;
+              try {
+                const res = await SMX_API.post(`/api/officer/complaints/${id}/reassign-department`, {
+                  target_department_id: null,
+                  reason,
+                  send_for_admin_verification: true,
+                });
+                SMX_UTILS.toast(res.message || 'Sent for admin verification.', 'success');
+                setTimeout(() => { window.location.href = '/officer/complaints'; }, 900);
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          }
+
+          document.getElementById('esc-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+              await SMX_API.post(`/api/complaints/${id}/recommend-escalation`, {
+                request_type: 'escalation',
+                reason: document.getElementById('esc-reason').value.trim(),
+              });
+              SMX_UTILS.toast('Escalation sent to admin.', 'success');
+              load();
+            } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+          });
+        } catch (err) {
+          document.getElementById('detail-box').innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(err.message)}</div>`;
+        }
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

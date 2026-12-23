@@ -1,0 +1,111 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Track Complaint — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1 data-i18n="nav_track">Track Complaint</h1>
+          
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <form id="track-form" class="flex gap-2 flex-wrap items-center">
+          <input type="text" id="track-input" class="form-control" style="flex:1; min-width:240px;" placeholder="Enter Complaint ID (e.g. SMX-2026-000101)" required>
+          <button type="submit" class="btn btn-primary">Check Status</button>
+        </form>
+      </div>
+      <div id="track-result"></div>
+
+      <div class="card mt-3">
+        <h3 data-i18n="my_complaints">My Recent Complaints</h3>
+        <div id="mine-list" class="table-wrap mt-1"><div class="empty-state"><span class="spinner"></span></div></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['citizen']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/citizen/track');
+      SMX_LAYOUT.renderPublicFooter();
+
+      async function doTrack(code) {
+        const box = document.getElementById('track-result');
+        box.innerHTML = '<div class="card empty-state"><span class="spinner"></span> Checking status…</div>';
+        try {
+          const d = await SMX_API.get(`/api/public/track/${encodeURIComponent(code.trim())}`);
+          box.innerHTML = `
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="font-mono">${SMX_UTILS.esc(d.complaint_code)}</h2>
+                  <div class="text-xs text-muted">Last Updated: ${SMX_UTILS.formatDate(d.last_updated_at)}</div>
+                </div>
+                <div class="flex gap-1">${SMX_UTILS.statusBadge(d.is_overdue ? 'Delayed' : d.status)}</div>
+              </div>
+              <div class="grid-2 mb-2">
+                <div><div class="text-xs text-muted">Department Assigned</div><div class="fw-600">${SMX_UTILS.esc(d.department_name)}</div></div>
+                <div><div class="text-xs text-muted">Location</div><div class="fw-600">${SMX_UTILS.esc(d.region_name || '—')}</div></div>
+                <div><div class="text-xs text-muted">Submitted On</div><div class="fw-600">${SMX_UTILS.formatDate(d.submitted_at)}</div></div>
+                <div><div class="text-xs text-muted">Category</div><div class="fw-600">${SMX_UTILS.esc(d.category_name)}</div></div>
+              </div>
+              <h3 data-i18n="status_timeline">${SMX_UTILS.esc(SMX_I18N.t('status_timeline', 'Status Timeline'))}</h3>
+              <ul class="timeline-stepper mt-2">
+                ${(d.status_timeline || []).map(st => {
+                  const stateLabel = SMX_I18N.t('tl_state_' + st.state, st.state === 'completed' ? 'Completed' : st.state === 'current' ? 'Current' : st.state === 'reopened' ? 'Work Needs More Attention' : 'Pending');
+                  const stageLabel = SMX_I18N.t('tl_' + st.key, st.label);
+                  const icon = st.state === 'completed' ? '✓' : st.state === 'current' ? '●' : st.state === 'reopened' ? '!' : '○';
+                  return `<li class="tl-step ${SMX_UTILS.esc(st.state)}">
+                    <div class="tl-dot">${icon}</div>
+                    <div class="tl-body">
+                      <div class="tl-label">${SMX_UTILS.esc(stageLabel)} <span class="tl-chip">${SMX_UTILS.esc(stateLabel)}</span></div>
+                      ${st.timestamp ? `<div class="tl-meta">${SMX_UTILS.formatDate(st.timestamp)}</div>` : ''}
+                    </div>
+                  </li>`;
+                }).join('')}
+              </ul>
+            </div>`;
+        } catch (err) {
+          box.innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(err.message)}</div>`;
+        }
+      }
+
+      document.getElementById('track-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        doTrack(document.getElementById('track-input').value);
+      });
+
+      const mine = await SMX_API.get('/api/complaints?limit=10');
+      const mbox = document.getElementById('mine-list');
+      if (!mine.items.length) {
+        mbox.innerHTML = '<div class="empty-state">No complaints submitted yet.</div>';
+      } else {
+        mbox.innerHTML = `<table class="data-table"><thead><tr><th>ID</th><th>Department Assigned</th><th>Status</th><th></th></tr></thead><tbody>
+          ${mine.items.map(c => `<tr><td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}</td><td>${SMX_UTILS.esc(c.department_name)}</td><td>${SMX_UTILS.citizenStatusBadge(c)}</td><td><button type="button" class="btn btn-outline btn-sm" data-code="${SMX_UTILS.esc(c.complaint_code)}">Track</button> <a href="/citizen/complaints/${c.id}" class="btn btn-primary btn-sm">Open</a></td></tr>`).join('')}
+        </tbody></table>`;
+        mbox.querySelectorAll('[data-code]').forEach(b => b.addEventListener('click', () => {
+          document.getElementById('track-input').value = b.dataset.code;
+          doTrack(b.dataset.code);
+        }));
+      }
+    })();
+  </script>
+</body>
+</html>

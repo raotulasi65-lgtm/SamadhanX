@@ -1,0 +1,107 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Categories &amp; AI Config — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><h1>Complaint Categories</h1></div>
+        <button type="button" class="btn btn-primary btn-sm" id="preload-btn">Load Transformer Model Now</button>
+      </div>
+      <div id="ai-status-box" class="alert alert-info mb-3">Checking AI model status…</div>
+
+      <div class="card mb-3">
+        <h3>Add Complaint Category</h3>
+        <form id="cat-form" class="mt-2">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Code</label><input id="c-code" class="form-control" placeholder="NOISE" required></div>
+            <div class="form-group"><label class="form-label">Category Name</label><input id="c-name" class="form-control" required></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Mapped Department</label><select id="c-dept" class="form-control"></select></div>
+            <div class="form-group"><label class="form-label">Default Priority</label><select id="c-pri" class="form-control"><option>Low</option><option selected>Medium</option><option>High</option><option>Urgent</option></select></div>
+          </div>
+          <div class="form-group"><label class="form-label">Semantic Examples (one per line, multilingual supported)</label><textarea id="c-ex" class="form-control" style="min-height:75px;" placeholder="loud noise late night&#10;రాత్రి పెద్ద శబ్దం"></textarea></div>
+          <button type="submit" class="btn btn-saffron btn-sm">Add Category</button>
+        </form>
+      </div>
+
+      <div class="card"><div id="box" class="table-wrap"><span class="spinner"></span></div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/categories');
+      SMX_LAYOUT.renderPublicFooter();
+
+      async function refreshAI() {
+        const s = await SMX_API.get('/api/admin/ai-status');
+        const box = document.getElementById('ai-status-box');
+        box.className = `alert ${s.transformer_loaded ? 'alert-success' : 'alert-warning'} mb-3`;
+        box.innerHTML = `<strong>AI Engine Mode:</strong> ${SMX_UTILS.esc(s.processing_mode)} • <strong>Configured Model:</strong> <code>${SMX_UTILS.esc(s.configured_model)}</code>${s.fallback_reason ? `<br><span class="text-xs">${SMX_UTILS.esc(s.fallback_reason)}</span>` : ''}`;
+      }
+      document.getElementById('preload-btn').addEventListener('click', async () => {
+        SMX_UTILS.toast('Attempting to load multilingual SentenceTransformer model…', 'info');
+        await SMX_API.post('/api/admin/ai-preload', {});
+        await refreshAI();
+      });
+
+      const depts = await SMX_API.get('/api/admin/departments');
+      document.getElementById('c-dept').innerHTML = '<option value="">None (Send to Admin Review)</option>' + depts.map(d => `<option value="${d.id}">${SMX_UTILS.esc(d.name)}</option>`).join('');
+
+      async function load() {
+        const rows = await SMX_API.get('/api/admin/categories');
+        document.getElementById('box').innerHTML = `<table class="data-table">
+          <thead><tr><th>Code</th><th>Category</th><th>Mapped Department</th><th>Default Priority</th><th>SLA</th><th>Examples</th></tr></thead>
+          <tbody>
+            ${rows.map(c => `<tr>
+              <td class="font-mono text-xs">${SMX_UTILS.esc(c.code)}</td>
+              <td><div class="fw-600">${SMX_UTILS.esc(c.name)}</div><div class="text-xs text-muted">${SMX_UTILS.esc(c.description || '')}</div></td>
+              <td class="text-small">${SMX_UTILS.esc(c.department_name || 'Unmapped (Admin Review)')}</td>
+              <td>${SMX_UTILS.priorityBadge(c.default_priority)}</td>
+              <td>${c.sla_days}d</td>
+              <td class="text-xs">${(c.semantic_examples || []).length} phrase(s)</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+      }
+
+      document.getElementById('cat-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const ex = document.getElementById('c-ex').value.split('\n').map(x => x.trim()).filter(Boolean);
+          await SMX_API.post('/api/admin/categories', {
+            code: document.getElementById('c-code').value.trim(),
+            name: document.getElementById('c-name').value.trim(),
+            department_id: document.getElementById('c-dept').value ? parseInt(document.getElementById('c-dept').value, 10) : null,
+            default_priority: document.getElementById('c-pri').value,
+            semantic_examples: ex,
+          });
+          e.target.reset();
+          SMX_UTILS.toast('Category created.', 'success');
+          load();
+        } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+      });
+
+      refreshAI();
+      load();
+    })();
+  </script>
+</body>
+</html>

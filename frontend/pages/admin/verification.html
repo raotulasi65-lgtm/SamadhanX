@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Citizen Verification — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header"><div><h1>Citizen Verification</h1></div></div>
+
+      <div class="kpi-grid mb-3">
+        <div class="kpi-card amber"><div class="kpi-value" id="v-await">—</div><div class="kpi-label">Awaiting Verification</div></div>
+        <div class="kpi-card green"><div class="kpi-value" id="v-ok">—</div><div class="kpi-label">Citizen Verified</div></div>
+        <div class="kpi-card danger"><div class="kpi-value" id="v-rej">—</div><div class="kpi-label">Rejected by Citizens</div></div>
+        <div class="kpi-card danger"><div class="kpi-value" id="v-reopen">—</div><div class="kpi-label">Reopened</div></div>
+      </div>
+
+      <div id="high-rej-alert" class="alert alert-danger hidden mb-3"></div>
+
+      <div class="card mb-3">
+        <h3>Department Satisfaction Statistics</h3>
+        <div id="sat-box" class="table-wrap mt-2"><span class="spinner"></span></div>
+      </div>
+
+      <div class="card mb-3">
+        <h3>Citizen Rejected Resolutions</h3>
+        <div id="box-rej-resp" class="table-wrap mt-2"></div>
+      </div>
+
+      <div class="card mb-3">
+        <h3>Awaiting Citizen Verification</h3>
+        <div id="box-await" class="table-wrap mt-2"></div>
+      </div>
+
+      <div class="card mb-3">
+        <h3>Reopened Complaints</h3>
+        <div id="box-reopen" class="table-wrap mt-2"></div>
+      </div>
+
+      <div class="card">
+        <h3>Citizen Verified</h3>
+        <div id="box-ok" class="table-wrap mt-2"></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/verification');
+      SMX_LAYOUT.renderPublicFooter();
+
+      const data = await SMX_API.get('/api/admin/verification-monitoring');
+      document.getElementById('v-await').textContent = data.counts.awaiting_verification;
+      document.getElementById('v-ok').textContent = data.counts.citizen_verified;
+      document.getElementById('v-rej').textContent = data.counts.rejected_by_citizen;
+      document.getElementById('v-reopen').textContent = data.counts.reopened;
+
+      if (data.high_rejection_departments && data.high_rejection_departments.length) {
+        const hra = document.getElementById('high-rej-alert');
+        hra.innerHTML = `<strong>High Rejection Alert:</strong> ${data.high_rejection_departments.map(d => `${SMX_UTILS.esc(d.department)} (${d.rejected_count} rejected, ${d.rejection_rate}%)`).join(' • ')}`;
+        hra.classList.remove('hidden');
+      }
+
+      document.getElementById('sat-box').innerHTML = data.department_satisfaction.length ? `<table class="data-table">
+        <thead><tr><th>Department</th><th>Verified Resolved</th><th>Rejected by Citizens</th><th>Rejection %</th><th>Avg Rating</th><th>Alert</th></tr></thead>
+        <tbody>${data.department_satisfaction.map(d => `<tr>
+          <td class="fw-600">${SMX_UTILS.esc(d.department)}</td>
+          <td class="text-green fw-600">${d.verified_count}</td>
+          <td class="${d.rejected_count ? 'text-danger fw-600' : ''}">${d.rejected_count}</td>
+          <td>${d.rejection_rate !== undefined ? `${d.rejection_rate}%` : '—'}</td>
+          <td>${d.avg_rating !== null ? `${d.avg_rating} / 5` : '—'}</td>
+          <td>${d.high_rejection_flag ? '<span class="badge badge-danger">High Rejection</span>' : '<span class="badge badge-green">Normal</span>'}</td>
+        </tr>`).join('')}</tbody>
+      </table>` : '<div class="empty-state">No citizen verification records yet.</div>';
+
+      const rejResp = data.rejected_responses || [];
+      document.getElementById('box-rej-resp').innerHTML = rejResp.length ? `<table class="data-table">
+        <thead><tr><th>Complaint ID</th><th>Department</th><th>Citizen Rejection Reason</th><th>Date</th><th></th></tr></thead>
+        <tbody>${rejResp.map(r => `<tr>
+          <td class="font-mono fw-600">${SMX_UTILS.esc(r.complaint_code || '—')}</td>
+          <td class="text-small">${SMX_UTILS.esc(r.department_name)}</td>
+          <td class="text-xs">${SMX_UTILS.esc(r.reopen_reason || '—')}</td>
+          <td class="text-xs">${SMX_UTILS.formatDate(r.created_at)}</td>
+          <td><a href="/admin/complaints/${r.complaint_id}" class="btn btn-outline btn-sm">Open</a></td>
+        </tr>`).join('')}</tbody>
+      </table>` : '<div class="empty-state">No rejected resolutions recorded.</div>';
+
+      const render = (items, empty) => items.length ? `<table class="data-table">
+        <thead><tr><th>ID</th><th>Department</th><th>Locality</th><th>Resolution Summary</th><th>Status</th><th>Updated</th><th></th></tr></thead>
+        <tbody>${items.map(c => `<tr>
+          <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}</td>
+          <td class="text-small">${SMX_UTILS.esc(c.department_name)}</td>
+          <td class="text-small">${SMX_UTILS.esc(c.village_name || c.location_text || '—')}</td>
+          <td class="text-xs">${SMX_UTILS.esc((c.resolution_summary || '—').slice(0, 120))}</td>
+          <td>${SMX_UTILS.statusBadge(c.status)}</td>
+          <td class="text-xs">${SMX_UTILS.formatShortDate(c.updated_at)}</td>
+          <td><a href="/admin/complaints/${c.id}" class="btn btn-outline btn-sm">Open</a></td>
+        </tr>`).join('')}</tbody>
+      </table>` : `<div class="empty-state">${empty}</div>`;
+
+      document.getElementById('box-await').innerHTML = render(data.awaiting, 'No complaints awaiting verification.');
+      document.getElementById('box-reopen').innerHTML = render(data.reopened, 'No reopened complaints.');
+      document.getElementById('box-ok').innerHTML = render(data.verified, 'No citizen-verified complaints yet.');
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Duplicate Clusters — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header"><div><h1>Duplicate Complaint Clusters</h1></div></div>
+      <div id="clusters-box" class="mb-3"><div class="card empty-state"><span class="spinner"></span></div></div>
+      <div class="card">
+        <h3>Recent Potential Duplicate Pairs</h3>
+        <div id="pairs-box" class="table-wrap mt-2"></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/clusters');
+      SMX_LAYOUT.renderPublicFooter();
+
+      async function load() {
+        const data = await SMX_API.get('/api/admin/clusters');
+        const cbox = document.getElementById('clusters-box');
+        if (!data.clusters.length) {
+          cbox.innerHTML = '<div class="card empty-state">No complaint clusters formed yet.</div>';
+        } else {
+          cbox.innerHTML = data.clusters.map(cl => `
+            <div class="card mb-2">
+              <div class="flex justify-between flex-wrap gap-1 mb-1">
+                <div><strong class="font-mono">${SMX_UTILS.esc(cl.cluster_code)}</strong> — ${SMX_UTILS.esc(cl.title)}</div>
+                <span class="badge badge-purple">${cl.complaints.length} Complaints • Avg Sim ${cl.avg_similarity != null ? (cl.avg_similarity*100).toFixed(0)+'%' : '—'}</span>
+              </div>
+              <div class="text-xs text-muted mb-2">${SMX_UTILS.esc(cl.summary || '')}</div>
+              <div class="flex gap-1 flex-wrap">${cl.complaints.map(c => `<a href="/admin/complaints/${c.id}" class="badge badge-navy">${SMX_UTILS.esc(c.complaint_code)} (${SMX_UTILS.esc(c.status)})</a>`).join('')}</div>
+            </div>`).join('');
+        }
+
+        const pbox = document.getElementById('pairs-box');
+        if (!data.duplicate_matches.length) {
+          pbox.innerHTML = '<div class="empty-state">No duplicate pairs detected yet.</div>';
+        } else {
+          pbox.innerHTML = `<table class="data-table">
+            <thead><tr><th>Complaint A</th><th>Complaint B</th><th>Similarity</th><th>Method</th><th>Review Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${data.duplicate_matches.map(m => `<tr>
+                <td><a href="/admin/complaints/${m.source_complaint_id}" class="font-mono">${SMX_UTILS.esc(m.source_code)}</a></td>
+                <td><a href="/admin/complaints/${m.matched_complaint_id}" class="font-mono">${SMX_UTILS.esc(m.matched_code)}</a></td>
+                <td class="fw-600">${(m.similarity_score*100).toFixed(1)}%</td>
+                <td class="text-xs">${SMX_UTILS.esc(m.match_method)}</td>
+                <td><span class="badge badge-gray">${SMX_UTILS.esc(m.review_status)}</span></td>
+                <td>
+                  ${m.review_status === 'pending' ? `
+                    <button type="button" class="btn btn-success btn-sm" data-m="${m.id}" data-s="confirmed_cluster">Confirm</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-m="${m.id}" data-s="dismissed">Dismiss</button>` : '—'}
+                </td>
+              </tr>`).join('')}
+            </tbody>
+          </table>`;
+          pbox.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', async () => {
+            await SMX_API.post(`/api/admin/duplicates/${b.dataset.m}/review`, { review_status: b.dataset.s });
+            SMX_UTILS.toast('Duplicate review saved.', 'success');
+            load();
+          }));
+        }
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

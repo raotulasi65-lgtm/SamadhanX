@@ -1,0 +1,73 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Regional Analytics — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><h1>Regional Analytics</h1></div>
+      </div>
+
+      <div class="grid-2 mb-3">
+        <div class="card"><h3>Complaints by Category</h3><div class="chart-box mt-1"><canvas id="ch-cat"></canvas></div></div>
+        <div class="card"><h3>14-Day Trend</h3><div class="chart-box mt-1"><canvas id="ch-trend"></canvas></div></div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3>Verified Location Map (Leaflet / OpenStreetMap)</h3><span class="text-xs text-muted" id="map-note">Loading…</span></div>
+        <div id="reg-map" class="map-box"></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['officer']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/officer/analytics');
+      SMX_LAYOUT.renderPublicFooter();
+
+      try {
+        const a = await SMX_API.get('/api/analytics/officer');
+        const ck = Object.keys(a.by_category || {});
+        SMX_UTILS.makeBarChart('ch-cat', ck, ck.map(k => a.by_category[k]), '#133a68');
+        SMX_UTILS.makeLineChart('ch-trend', a.trends.map(t => t.date.slice(5)), a.trends.map(t => t.count));
+      } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+
+      try {
+        const m = await SMX_API.get('/api/analytics/map');
+        document.getElementById('map-note').textContent = `${m.verified_points.length} verified pins plotted; ${m.unmapped_count} without GPS coords (not fabricated).`;
+        const map = L.map('reg-map').setView([17.44, 78.42], 11);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors' }).addTo(map);
+        if (m.verified_points.length) {
+          const bounds = [];
+          m.verified_points.forEach(p => {
+            bounds.push([p.latitude, p.longitude]);
+            L.marker([p.latitude, p.longitude]).addTo(map)
+              .bindPopup(`<strong>${SMX_UTILS.esc(p.complaint_code)}</strong><br>${SMX_UTILS.esc(p.category)}<br>Status: ${SMX_UTILS.esc(p.status)}`);
+          });
+          map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+        }
+      } catch {
+        document.getElementById('map-note').textContent = 'Map tiles unavailable offline.';
+      }
+    })();
+  </script>
+</body>
+</html>

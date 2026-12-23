@@ -1,0 +1,73 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Settings — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header"><div><h1>Admin Settings &amp; Escalation Rules</h1></div></div>
+      <div class="card mb-3">
+        <h3>System Engine &amp; Translation Status</h3>
+        <div id="status-box" class="grid-2 mt-2"><span class="spinner"></span></div>
+      </div>
+      <div class="card">
+        <form id="settings-form">
+          <div id="settings-fields"><span class="spinner"></span></div>
+          <button type="submit" class="btn btn-primary mt-2">Save Settings</button>
+        </form>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/settings');
+      SMX_LAYOUT.renderPublicFooter();
+      const s = await SMX_API.get('/api/admin/settings');
+      const ai = s.ai_engine_status || {};
+      const tr = s.translation_status || {};
+      document.getElementById('status-box').innerHTML = `
+        <div class="text-small">
+          <div><span class="text-muted">Classification Mode:</span> <strong>${SMX_UTILS.esc(ai.processing_mode || 'auto')}</strong></div>
+          <div><span class="text-muted">Configured Model:</span> <strong>${SMX_UTILS.esc(ai.configured_model || '—')}</strong></div>
+        </div>
+        <div class="text-small">
+          <div><span class="text-muted">Translation Provider:</span> <strong>${SMX_UTILS.esc(tr.provider || 'auto')}</strong> (fallback: ${SMX_UTILS.esc(tr.offline_fallback || 'glossary')})</div>
+          <div><span class="text-muted">Supported Languages:</span> <strong>${(tr.supported_languages || []).join(', ')}</strong></div>
+        </div>`;
+      const keys = Object.keys(s).filter(k => k !== 'ai_engine_status' && k !== 'translation_status');
+      document.getElementById('settings-fields').innerHTML = keys.map(k => `
+        <div class="form-group">
+          <label class="form-label" for="set-${k}">${SMX_UTILS.esc(k.replace(/_/g, ' ').toUpperCase())}</label>
+          <input type="text" class="form-control" id="set-${k}" data-key="${k}" value="${SMX_UTILS.esc(s[k].value)}">
+          <div class="form-help">${SMX_UTILS.esc(s[k].description || '')}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('settings-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {};
+        document.querySelectorAll('[data-key]').forEach(inp => { payload[inp.dataset.key] = inp.value; });
+        try {
+          await SMX_API.put('/api/admin/settings', { settings: payload });
+          SMX_UTILS.toast('Settings saved successfully.', 'success');
+        } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+      });
+    })();
+  </script>
+</body>
+</html>

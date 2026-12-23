@@ -1,0 +1,88 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>District Performance — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1>District Performance Monitor</h1>
+          
+        </div>
+        <select id="dist-select" class="form-control" style="min-width:220px;"><option value="">Loading districts…</option></select>
+      </div>
+
+      <div id="drill-box">
+        <div class="kpi-grid mb-3">
+          <div class="kpi-card"><div class="kpi-value" id="d-total">—</div><div class="kpi-label">Total Complaints</div></div>
+          <div class="kpi-card green"><div class="kpi-value" id="d-res">—</div><div class="kpi-label">Resolved</div></div>
+          <div class="kpi-card amber"><div class="kpi-value" id="d-pend">—</div><div class="kpi-label">Pending</div></div>
+          <div class="kpi-card danger"><div class="kpi-value" id="d-del">—</div><div class="kpi-label">Delayed</div></div>
+        </div>
+        <div class="grid-2 mb-3">
+          <div class="card"><h3>Department-wise Performance</h3><div id="dept-box" class="table-wrap mt-2"></div></div>
+          <div class="card"><h3>Officer Performance</h3><div id="off-box" class="table-wrap mt-2"></div></div>
+        </div>
+        <div class="card"><h3>Department Volume Chart</h3><div class="chart-box mt-1"><canvas id="ch-dist-dept"></canvas></div></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/districts');
+      SMX_LAYOUT.renderPublicFooter();
+
+      const ov = await SMX_API.get('/api/admin/state-overview');
+      const sel = document.getElementById('dist-select');
+      const dists = ov.districts || [];
+      sel.innerHTML = dists.map(d => `<option value="${SMX_UTILS.esc(d.district)}">${SMX_UTILS.esc(d.district)} (${d.total} complaints)</option>`).join('');
+
+      async function loadDistrict(name) {
+        if (!name) return;
+        const data = await SMX_API.get(`/api/admin/districts/${encodeURIComponent(name)}/performance`);
+        document.getElementById('d-total').textContent = data.total_complaints;
+        document.getElementById('d-res').textContent = data.resolved_complaints;
+        document.getElementById('d-pend').textContent = data.pending_complaints;
+        document.getElementById('d-del').textContent = data.delayed_complaints;
+
+        document.getElementById('dept-box').innerHTML = data.department_performance.length
+          ? `<table class="data-table"><thead><tr><th>Department</th><th>Total</th><th>Resolved</th><th>Pending</th><th>Delayed</th></tr></thead><tbody>
+              ${data.department_performance.map(x => `<tr><td class="fw-600">${SMX_UTILS.esc(x.department)}</td><td>${x.total}</td><td class="text-green">${x.resolved}</td><td>${x.pending}</td><td class="${x.delayed ? 'text-danger fw-600' : ''}">${x.delayed}</td></tr>`).join('')}
+            </tbody></table>` : '<div class="empty-state">No complaints recorded in this district yet.</div>';
+
+        document.getElementById('off-box').innerHTML = data.officer_performance.length
+          ? `<table class="data-table"><thead><tr><th>Officer</th><th>Dept</th><th>Total</th><th>Resolved</th><th>Delayed</th></tr></thead><tbody>
+              ${data.officer_performance.map(x => `<tr><td class="fw-600">${SMX_UTILS.esc(x.officer)}</td><td class="text-xs">${SMX_UTILS.esc(x.department)}</td><td>${x.total}</td><td class="text-green">${x.resolved}</td><td class="${x.delayed ? 'text-danger fw-600' : ''}">${x.delayed}</td></tr>`).join('')}
+            </tbody></table>` : '<div class="empty-state">No officer assignments in this district yet.</div>';
+
+        SMX_UTILS.makeBarChart('ch-dist-dept',
+          data.department_performance.map(x => x.department),
+          data.department_performance.map(x => x.total),
+          '#0b2545');
+      }
+
+      sel.addEventListener('change', () => loadDistrict(sel.value));
+      const preset = SMX_UTILS.getQueryParam('d');
+      if (preset) sel.value = preset;
+      if (sel.value) loadDistrict(sel.value);
+    })();
+  </script>
+</body>
+</html>

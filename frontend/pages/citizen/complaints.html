@@ -1,0 +1,202 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Complaints — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1 data-i18n="my_complaints">My Complaints</h1>
+          
+        </div>
+        <a href="/citizen/submit" class="btn btn-saffron" data-i18n="raise_complaint">+ Submit a Complaint</a>
+      </div>
+
+      <div id="awaiting-verification-section" class="hidden mb-3">
+        <div class="card" style="border:2px solid var(--saffron-500); background:#fffaf4;">
+          <div class="card-header">
+            <h3 data-i18n="awaiting_your_verification">Awaiting Your Verification</h3>
+            <span class="badge badge-saffron" id="av-count">0</span>
+          </div>
+          <div id="av-list"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="filter-bar">
+          <input type="text" id="f-search" class="form-control" placeholder="Search Complaint ID or title…">
+          <select id="f-status" class="form-control">
+            <option value="">All Statuses</option>
+            <option value="Assigned">Assigned</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Pending">Pending</option>
+            <option value="Awaiting Citizen Verification">Waiting for Confirmation</option>
+            <option value="Citizen-Verified Resolved">Resolved</option>
+            <option value="Reopened">Reopened</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+          <label class="text-small flex items-center gap-1"><input type="checkbox" id="f-delayed"> Delayed only</label>
+          <button type="button" class="btn btn-primary btn-sm" id="f-apply">Filter</button>
+        </div>
+        <div id="list-box" class="table-wrap"><div class="empty-state"><span class="spinner"></span></div></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['citizen']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/citizen/complaints');
+      SMX_LAYOUT.renderPublicFooter();
+
+      async function load() {
+        const box = document.getElementById('list-box');
+        box.innerHTML = '<div class="empty-state"><span class="spinner"></span></div>';
+        const params = new URLSearchParams();
+        const s = document.getElementById('f-search').value.trim();
+        const st = document.getElementById('f-status').value;
+        if (s) params.set('search', s);
+        if (st) params.set('status', st);
+        if (document.getElementById('f-delayed').checked) params.set('overdue_only', 'true');
+        try {
+          const data = await SMX_API.get(`/api/complaints?${params.toString()}`);
+          if (!data.items.length) {
+            box.innerHTML = '<div class="empty-state">No complaints match your search.</div>';
+            return;
+          }
+          box.innerHTML = `
+            <table class="data-table">
+              <thead><tr><th>Complaint ID</th><th>Your Complaint</th><th>Department Assigned</th><th>Location</th><th>Expected Resolution</th><th>Complaint Status</th><th></th></tr></thead>
+              <tbody>
+                ${data.items.map(c => `
+                  <tr style="${c.is_delayed ? 'background:#fff5f5;' : ''}">
+                    <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}</td>
+                    <td>
+                      <div class="text-small fw-600">${SMX_UTILS.esc(c.title || 'Complaint')}</div>
+                      <div class="text-xs text-muted">${SMX_UTILS.esc(c.original_description_preview || c.summary)}</div>
+                    </td>
+                    <td class="text-small">${SMX_UTILS.esc(c.department_name)}</td>
+                    <td class="text-xs">${SMX_UTILS.esc(c.village_name || c.location_text || c.region_name || '—')}</td>
+                    <td class="text-xs">${SMX_UTILS.formatShortDate(c.estimated_resolution_date || c.due_date)}</td>
+                    <td>${SMX_UTILS.citizenStatusBadge(c)}${c.reopen_count ? ` <span class="badge badge-danger">Reopened</span>` : ''}</td>
+                    <td class="flex gap-1 flex-wrap">
+                      ${c.can_edit ? `<a href="/citizen/complaints/${c.id}/edit" class="btn btn-outline btn-sm" data-i18n="btn_edit">${SMX_I18N.t('btn_edit', 'Edit')}</a>` : ''}
+                      <a href="/citizen/complaints/${c.id}" class="btn btn-primary btn-sm" data-i18n="btn_details">${SMX_I18N.t('btn_details', 'Details')}</a>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>`;
+        } catch (err) {
+          box.innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(err.message)}</div>`;
+        }
+      }
+      async function loadAwaitingVerification() {
+        const sec = document.getElementById('awaiting-verification-section');
+        const listEl = document.getElementById('av-list');
+        try {
+          const items = await SMX_API.get('/api/complaints/awaiting-verification');
+          if (!items.length) {
+            sec.classList.add('hidden');
+            return;
+          }
+          document.getElementById('av-count').textContent = items.length;
+          sec.classList.remove('hidden');
+          listEl.innerHTML = items.map(it => `
+            <div class="card mb-2" style="background:#ffffff; border-left:4px solid var(--green-600);" id="av-card-${it.id}">
+              <div class="flex justify-between items-center flex-wrap gap-1">
+                <div>
+                  <span class="font-mono fw-700 text-navy">${SMX_UTILS.esc(it.complaint_code)}</span>
+                  — <strong>${SMX_UTILS.esc(it.title)}</strong>
+                </div>
+                <span class="badge badge-saffron">${SMX_UTILS.esc(SMX_I18N.t('awaiting_verification', 'Awaiting Verification'))}</span>
+              </div>
+              <div class="grid-2 text-small mt-1">
+                <div><span class="text-muted">${SMX_UTILS.esc(SMX_I18N.t('dept_assigned', 'Department'))}:</span> <strong>${SMX_UTILS.esc(it.department_name)}</strong></div>
+                <div><span class="text-muted">${SMX_UTILS.esc(SMX_I18N.t('location', 'Locality'))}:</span> <strong>${SMX_UTILS.esc(it.locality)}</strong></div>
+                <div><span class="text-muted">${SMX_UTILS.esc(SMX_I18N.t('resolution_date', 'Resolution Date'))}:</span> <strong>${SMX_UTILS.formatDate(it.resolution_date)}</strong></div>
+                <div><span class="text-muted">Officer:</span> <strong>${SMX_UTILS.esc(it.officer_name || 'Department Officer')}</strong></div>
+              </div>
+              ${it.resolution_description ? `<div class="text-small mt-1"><strong>Resolution:</strong> ${SMX_UTILS.esc(it.resolution_description)}</div>` : ''}
+              ${it.work_completed ? `<div class="text-small mt-1"><strong>${SMX_UTILS.esc(SMX_I18N.t('work_completed', 'Work Completed'))}:</strong> ${SMX_UTILS.esc(it.work_completed)}</div>` : ''}
+              ${it.officer_remarks ? `<div class="text-small mt-1"><strong>${SMX_UTILS.esc(SMX_I18N.t('officer_remarks', 'Officer Remarks'))}:</strong> ${SMX_UTILS.esc(it.officer_remarks)}</div>` : ''}
+              ${(it.evidence_files && it.evidence_files.length) ? `<div class="flex gap-1 flex-wrap mt-2">${it.evidence_files.map(e => {
+                const isImg = (e.content_type || '').startsWith('image/');
+                return isImg
+                  ? `<div style="display:inline-flex;flex-direction:column;gap:0.25rem;"><img src="${e.download_url}" alt="${SMX_UTILS.esc(e.original_filename)}" style="max-width:200px;max-height:130px;border-radius:6px;border:1px solid var(--border);"><button type="button" class="btn btn-outline btn-sm" onclick="SMX_API.downloadFile('${e.download_url}', '${SMX_UTILS.esc(e.original_filename)}')">Download Photo</button></div>`
+                  : `<button type="button" class="btn btn-outline btn-sm" onclick="SMX_API.downloadFile('${e.download_url}', '${SMX_UTILS.esc(e.original_filename)}')">📎 ${SMX_UTILS.esc(e.original_filename)}</button>`;
+              }).join('')}</div>` : ''}
+              <div class="flex gap-1 flex-wrap mt-2">
+                <button type="button" class="btn btn-success btn-sm av-yes-btn" data-id="${it.id}">✓ ${SMX_UTILS.esc(SMX_I18N.t('yes_problem_solved', 'Yes, My Problem Is Solved'))}</button>
+                <button type="button" class="btn btn-danger btn-sm av-no-toggle" data-id="${it.id}">✕ ${SMX_UTILS.esc(SMX_I18N.t('no_problem_exists', 'No, My Problem Is Not Solved'))}</button>
+                <a href="/citizen/complaints/${it.id}" class="btn btn-outline btn-sm">${SMX_UTILS.esc(SMX_I18N.t('btn_details', 'Details'))}</a>
+              </div>
+              <div id="av-rej-box-${it.id}" class="hidden mt-2" style="background:#fff5f5; padding:0.75rem; border-radius:6px; border:1px solid #fecaca;">
+                <label class="form-label text-small">Reason why issue is still unresolved <span class="req">*</span></label>
+                <textarea id="av-rej-reason-${it.id}" class="form-control mb-1" style="min-height:65px;" placeholder="Describe what still needs fixing…"></textarea>
+                <input type="file" id="av-rej-file-${it.id}" class="form-control mb-1" accept=".jpg,.jpeg,.png,.pdf,.webp,.txt">
+                <button type="button" class="btn btn-danger btn-sm av-no-submit" data-id="${it.id}">Submit Rejection &amp; Reopen</button>
+              </div>
+            </div>
+          `).join('');
+
+          listEl.querySelectorAll('.av-yes-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const cid = btn.getAttribute('data-id');
+              try {
+                const res = await SMX_API.post(`/api/complaints/${cid}/verify`, { is_resolved: true, satisfaction_rating: 5 });
+                SMX_UTILS.toast(res.verification_message || SMX_I18N.t('verification_closed_msg', 'Thank you for verifying the resolution. Your complaint has been successfully closed.'), 'success');
+                await loadAwaitingVerification();
+                await load();
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          });
+          listEl.querySelectorAll('.av-no-toggle').forEach(btn => {
+            btn.addEventListener('click', () => {
+              document.getElementById('av-rej-box-' + btn.getAttribute('data-id')).classList.toggle('hidden');
+            });
+          });
+          listEl.querySelectorAll('.av-no-submit').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const cid = btn.getAttribute('data-id');
+              const reason = (document.getElementById('av-rej-reason-' + cid).value || '').trim();
+              if (!reason) return SMX_UTILS.toast('Please provide a reason before reopening.', 'error');
+              try {
+                const fi = document.getElementById('av-rej-file-' + cid);
+                if (fi && fi.files && fi.files[0]) {
+                  const fd = new FormData();
+                  fd.append('file', fi.files[0]);
+                  fd.append('evidence_stage', 'reopen');
+                  await SMX_API.post(`/api/complaints/${cid}/evidence`, fd);
+                }
+                const res = await SMX_API.post(`/api/complaints/${cid}/verify`, { is_resolved: false, reopen_reason: reason });
+                SMX_UTILS.toast(res.verification_message || 'Complaint reopened for department action.', 'success');
+                await loadAwaitingVerification();
+                await load();
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          });
+        } catch {}
+      }
+
+      document.getElementById('f-apply').addEventListener('click', load);
+      loadAwaitingVerification();
+      load();
+    })();
+  </script>
+</body>
+</html>

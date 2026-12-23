@@ -1,0 +1,135 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Complaint — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><a href="/admin/complaints" class="text-small">← Back to All Complaints</a><h1 id="a-title">Manage Complaint</h1></div>
+        <div id="a-badges" class="flex gap-1"></div>
+      </div>
+      <div id="box"><div class="card empty-state"><span class="spinner"></span></div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/complaints');
+      SMX_LAYOUT.renderPublicFooter();
+      const id = SMX_UTILS.getPathId();
+      const [depts, regs, cats, officers] = await Promise.all([
+        SMX_API.get('/api/admin/departments'),
+        SMX_API.get('/api/admin/regions'),
+        SMX_API.get('/api/admin/categories'),
+        SMX_API.get('/api/admin/officers'),
+      ]);
+
+      async function load() {
+        const c = await SMX_API.get(`/api/complaints/${id}`);
+        const ai = c.ai_analysis || {};
+        document.getElementById('a-title').textContent = `${c.complaint_code} — Admin View`;
+        document.getElementById('a-badges').innerHTML = `${SMX_UTILS.statusBadge(c.status)} ${SMX_UTILS.priorityBadge(c.priority)}`;
+        document.getElementById('box').innerHTML = `
+          <div class="detail-grid">
+            <div>
+              <div class="card mb-2">
+                <h3>Original Complaint (${SMX_UTILS.esc(ai.language_name || '—')})</h3>
+                <div class="original-text-box mt-1">${SMX_UTILS.esc(c.original_description)}</div>
+                <div class="text-small mt-2"><strong>Citizen:</strong> ${SMX_UTILS.esc(c.citizen_name)} (${SMX_UTILS.esc(c.citizen_email || '')})</div>
+              </div>
+              <div class="card mb-2">
+                <h3>Transfer / Reassign Department or Officer</h3>
+                <form id="tr-form" class="mt-2">
+                  <div class="form-row">
+                    <div class="form-group"><label class="form-label">Category</label><select id="tr-cat" class="form-control">${cats.map(x => `<option value="${x.id}" ${c.category_id === x.id ? 'selected' : ''}>${SMX_UTILS.esc(x.name)}</option>`).join('')}</select></div>
+                    <div class="form-group"><label class="form-label">Department</label><select id="tr-dept" class="form-control">${depts.map(x => `<option value="${x.id}" ${c.department_id === x.id ? 'selected' : ''}>${SMX_UTILS.esc(x.name)}</option>`).join('')}</select></div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-group"><label class="form-label">Region</label><select id="tr-reg" class="form-control">${regs.map(x => `<option value="${x.id}" ${c.region_id === x.id ? 'selected' : ''}>${SMX_UTILS.esc(x.name)}</option>`).join('')}</select></div>
+                    <div class="form-group"><label class="form-label">Specific Officer (Optional)</label><select id="tr-off" class="form-control"><option value="">Auto-pick by Dept/Region</option>${officers.map(o => `<option value="${o.id}" ${c.assigned_officer_id === o.id ? 'selected' : ''}>${SMX_UTILS.esc(o.full_name)} (${SMX_UTILS.esc(o.profile?.region_name || '')})</option>`).join('')}</select></div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-group"><label class="form-label">Priority</label><select id="tr-pri" class="form-control">${['Low','Medium','High','Urgent'].map(p => `<option ${c.priority === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
+                    <div class="form-group"><label class="form-label">Action Type</label><select id="tr-type" class="form-control"><option value="transfer">Transfer</option><option value="admin_assign">Admin Assign</option><option value="escalation">Escalation</option></select></div>
+                  </div>
+                  <div class="form-group"><label class="form-label">Recorded Reason <span class="req">*</span></label><textarea id="tr-reason" class="form-control" style="min-height:70px;" required placeholder="Reason recorded in audit log & assignment history…"></textarea></div>
+                  <button type="submit" class="btn btn-saffron btn-sm">Apply Assignment / Transfer</button>
+                </form>
+              </div>
+              <div class="card">
+                <h3>Assignment History</h3>
+                ${c.assignments.map(a => `<div class="text-small" style="padding:0.45rem 0; border-bottom:1px solid var(--border-light);"><strong>${SMX_UTILS.esc(a.assignment_type)}</strong> → ${SMX_UTILS.esc(a.department_name || '—')} (${SMX_UTILS.esc(a.region_name || '—')}) • Officer: ${SMX_UTILS.esc(a.officer_name || 'Queue')}<div class="text-xs text-muted">${SMX_UTILS.esc(a.reason || '')} • ${SMX_UTILS.formatDate(a.created_at)}</div></div>`).join('')}
+              </div>
+            </div>
+            <div>
+              <div class="ai-panel mb-2">
+                <h3>Complaint Classification</h3>
+                <div class="mt-1 mb-2">${SMX_UTILS.engineBadge(ai.processing_mode, ai.is_fallback)}</div>
+                <div class="text-small" style="display:grid; gap:0.45rem;">
+                  <div><span class="text-muted">Predicted:</span> <strong>${SMX_UTILS.esc(ai.predicted_category_name || '—')}</strong> (${ai.category_confidence != null ? (ai.category_confidence*100).toFixed(1)+'%' : 'N/A'})</div>
+                  <div><span class="text-muted">Explanation:</span> <div class="text-xs">${SMX_UTILS.esc(ai.classification_explanation || '—')}</div></div>
+                  <div><span class="text-muted">Routing:</span> <strong>${SMX_UTILS.esc(ai.routing_decision || '—')}</strong></div>
+                  ${ai.uncertainty_reason ? `<div class="text-xs text-danger">Uncertainty: ${SMX_UTILS.esc(ai.uncertainty_reason)}</div>` : ''}
+                  <div><span class="text-muted">Quality Check:</span> <strong>${SMX_UTILS.esc(ai.resolution_quality_status || 'not_checked')}</strong></div>
+                </div>
+              </div>
+              <div class="card">
+                <h3>Status Timeline</h3>
+                ${Array.isArray(c.status_timeline) && c.status_timeline.length ? `
+                  <ul class="timeline-stepper mt-2">
+                    ${c.status_timeline.map(st => {
+                      const stateLabel = SMX_I18N.t('tl_state_' + st.state, st.state === 'completed' ? 'Completed' : st.state === 'current' ? 'Current' : st.state === 'reopened' ? 'Work Needs More Attention' : 'Pending');
+                      const stageLabel = SMX_I18N.t('tl_' + st.key, st.label);
+                      const icon = st.state === 'completed' ? '✓' : st.state === 'current' ? '●' : st.state === 'reopened' ? '!' : '○';
+                      return `<li class="tl-step ${SMX_UTILS.esc(st.state)}">
+                        <div class="tl-dot">${icon}</div>
+                        <div class="tl-body">
+                          <div class="tl-label">${SMX_UTILS.esc(stageLabel)} <span class="tl-chip">${SMX_UTILS.esc(stateLabel)}</span></div>
+                          ${st.timestamp ? `<div class="tl-meta">${SMX_UTILS.formatDate(st.timestamp)}</div>` : ''}
+                        </div>
+                      </li>`;
+                    }).join('')}
+                  </ul>` : '<div class="text-xs text-muted">No status milestones yet.</div>'}
+                <h4 class="mt-3 mb-1">History Log</h4>
+                <ul class="timeline">${(c.status_history || []).filter(h => (h.to_status || '').toLowerCase() !== 'under ai analysis').map(h => `<li class="timeline-item"><div class="fw-600 text-small">${SMX_UTILS.esc(SMX_I18N.statusLabel(h.to_status))}</div><div class="text-xs text-secondary">${SMX_UTILS.esc(h.note || '')}</div><div class="timeline-meta">${SMX_UTILS.esc(h.changed_by_name)} • ${SMX_UTILS.formatDate(h.created_at)}</div></li>`).join('')}</ul>
+              </div>
+            </div>
+          </div>`;
+
+        document.getElementById('tr-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await SMX_API.post(`/api/complaints/${id}/transfer`, {
+              category_id: parseInt(document.getElementById('tr-cat').value, 10),
+              department_id: parseInt(document.getElementById('tr-dept').value, 10),
+              region_id: parseInt(document.getElementById('tr-reg').value, 10),
+              officer_id: document.getElementById('tr-off').value ? parseInt(document.getElementById('tr-off').value, 10) : null,
+              priority: document.getElementById('tr-pri').value,
+              assignment_type: document.getElementById('tr-type').value,
+              reason: document.getElementById('tr-reason').value.trim(),
+            });
+            SMX_UTILS.toast('Transfer/assignment recorded.', 'success');
+            load();
+          } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+        });
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

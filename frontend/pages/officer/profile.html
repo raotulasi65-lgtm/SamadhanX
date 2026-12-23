@@ -1,0 +1,89 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Officer Profile — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header"><div><h1>Officer Profile</h1></div></div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Assignment Details</h3>
+          <div id="off-meta" class="text-small mt-2 mb-3" style="display:grid; gap:0.5rem;"></div>
+          <form id="pf-form">
+            <div class="form-group"><label class="form-label" for="p-name">Full Name</label><input type="text" id="p-name" class="form-control" required></div>
+            <div class="form-group"><label class="form-label" for="p-mobile">Mobile</label><input type="tel" id="p-mobile" class="form-control"></div>
+            <div class="form-group"><label style="display:flex; gap:0.5rem; align-items:center;"><input type="checkbox" id="p-avail"> Available for automatic assignment</label></div>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3>Change Password</h3>
+          <form id="pw-form" class="mt-2">
+            <div class="form-group"><label class="form-label" for="pw-cur">Current Password</label><input type="password" id="pw-cur" class="form-control" required></div>
+            <div class="form-group"><label class="form-label" for="pw-new">New Password</label><input type="password" id="pw-new" class="form-control" required minlength="8"></div>
+            <div class="form-group"><label class="form-label" for="pw-conf">Confirm New Password</label><input type="password" id="pw-conf" class="form-control" required minlength="8"></div>
+            <button type="submit" class="btn btn-saffron">Update Password</button>
+          </form>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['officer']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/officer/profile');
+      SMX_LAYOUT.renderPublicFooter();
+      const p = user.profile || {};
+      document.getElementById('off-meta').innerHTML = `
+        <div><span class="text-muted">Email:</span> <strong>${SMX_UTILS.esc(user.email)}</strong></div>
+        <div><span class="text-muted">Employee Code:</span> <strong class="font-mono">${SMX_UTILS.esc(p.employee_code || '—')}</strong></div>
+        <div><span class="text-muted">Designation:</span> <strong>${SMX_UTILS.esc(p.designation || '—')}</strong></div>
+        <div><span class="text-muted">Authorized Department:</span> <strong>${SMX_UTILS.esc(p.department_name || '—')}</strong></div>
+        <div><span class="text-muted">Authorized Region:</span> <strong>${SMX_UTILS.esc(p.region_name || '—')}</strong></div>
+      `;
+      document.getElementById('p-name').value = user.full_name;
+      document.getElementById('p-mobile').value = user.mobile || '';
+      document.getElementById('p-avail').checked = !!p.is_available;
+
+      document.getElementById('pf-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await SMX_API.put('/api/auth/profile', {
+            full_name: document.getElementById('p-name').value.trim(),
+            mobile: document.getElementById('p-mobile').value.trim() || null,
+            is_available: document.getElementById('p-avail').checked,
+          });
+          SMX_UTILS.toast('Officer profile updated.', 'success');
+        } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+      });
+      document.getElementById('pw-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await SMX_API.post('/api/auth/change-password', {
+            current_password: document.getElementById('pw-cur').value,
+            new_password: document.getElementById('pw-new').value,
+            confirm_password: document.getElementById('pw-conf').value,
+          });
+          e.target.reset();
+          SMX_UTILS.toast('Password updated.', 'success');
+        } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+      });
+    })();
+  </script>
+</body>
+</html>

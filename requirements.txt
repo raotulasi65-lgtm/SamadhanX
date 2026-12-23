@@ -1,0 +1,23 @@
+# Core Backend
+fastapi>=0.110.0,<1.0.0
+uvicorn[standard]>=0.27.0,<1.0.0
+sqlalchemy>=2.0.25,<3.0.0
+pydantic>=2.6.0,<3.0.0
+pydantic-settings>=2.1.0,<3.0.0
+python-dotenv>=1.0.1
+python-multipart>=0.0.9
+
+# Authentication & Security
+PyJWT>=2.8.0,<3.0.0
+bcrypt>=4.1.2,<5.0.0
+
+# AI & Multilingual NLP (free, local, no paid APIs)
+langdetect>=1.0.9
+scikit-learn>=1.4.0
+numpy>=1.26.0
+# Optional heavy model package — app reports clearly labelled fallback if unavailable
+sentence-transformers>=2.6.0
+
+# Testing
+pytest>=8.0.0
+httpx>=0.27.0

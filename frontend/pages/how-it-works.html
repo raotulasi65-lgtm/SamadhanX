@@ -1,0 +1,68 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How It Works — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="breadcrumbs"><div class="container"><a href="/" data-i18n="nav_home">Home</a> / <span data-i18n="nav_how">How It Works</span></div></div>
+
+  <main id="main-content" class="section">
+    <div class="container">
+      <h1 class="section-title mb-3" data-i18n="hiw_title">How SAMADHANX Works</h1>
+
+      <div class="grid-2 mb-3">
+        <div class="step-card">
+          <span class="step-num">1</span>
+          <h3 data-i18n="hiw_step1_t">Describe the Problem</h3>
+          <p class="text-small text-secondary" data-i18n="hiw_step1_d">Write in English, Telugu, Hindi, or mixed language. Detect your locality and optionally attach photo evidence.</p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">2</span>
+          <h3 data-i18n="hiw_step2_t">Automatic Classification</h3>
+          <p class="text-small text-secondary" data-i18n="hiw_step2_d">The system identifies the language, understands the issue, and directs it to the concerned department.</p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">3</span>
+          <h3 data-i18n="hiw_step3_t">Department Action</h3>
+          <p class="text-small text-secondary" data-i18n="hiw_step3_d">The department officer assigns field staff, monitors progress, and submits resolution evidence.</p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">4</span>
+          <h3 data-i18n="hiw_step4_t">Citizen Confirmation</h3>
+          <p class="text-small text-secondary" data-i18n="hiw_step4_d">You confirm whether the problem is truly fixed. If not, reopen the exact same Complaint ID.</p>
+        </div>
+      </div>
+
+      <div class="hero" style="padding:2rem; border-radius:10px; border-bottom:4px solid var(--saffron-500);">
+        <div class="hero-panel" style="max-width:none;">
+          <h3 data-i18n="hero_panel_title">How SAMADHANX Helps Citizens</h3>
+          <ul class="hero-checklist">
+            <li><span class="check-dot">✓</span><span data-i18n="hc_1">Accepts complaints in 8 Indian languages and keeps your original text</span></li>
+            <li><span class="check-dot">✓</span><span data-i18n="hc_2">Automatically identifies the concerned government department</span></li>
+            <li><span class="check-dot">✓</span><span data-i18n="hc_3">Forwards directly to your district and local officer queue</span></li>
+            <li><span class="check-dot">✓</span><span data-i18n="hc_4">Groups similar community issues while preserving every citizen ID</span></li>
+            <li><span class="check-dot">✓</span><span data-i18n="hc_5">Prioritizes delayed complaints and sends timely updates</span></li>
+            <li><span class="check-dot">✓</span><span data-i18n="hc_6">Closes complaints only after citizen confirmation — or reopens the same ID</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    SMX_LAYOUT.renderPublicHeader('/how-it-works');
+    SMX_LAYOUT.renderPublicFooter();
+    SMX_I18N.applyTranslations();
+  </script>
+</body>
+</html>

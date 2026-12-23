@@ -1,0 +1,53 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Audit Logs — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><h1>Audit Logs</h1></div>
+        <div class="flex gap-1"><input id="a-filter" class="form-control" style="width:200px;" placeholder="Filter action…"><button type="button" class="btn btn-primary btn-sm" id="a-go">Filter</button></div>
+      </div>
+      <div class="card"><div id="box" class="table-wrap"><span class="spinner"></span></div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/audit-logs');
+      SMX_LAYOUT.renderPublicFooter();
+      async function load() {
+        const q = document.getElementById('a-filter').value.trim();
+        const rows = await SMX_API.get(`/api/admin/audit-logs${q ? `?action=${encodeURIComponent(q)}` : ''}`);
+        document.getElementById('box').innerHTML = `<table class="data-table">
+          <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead>
+          <tbody>${rows.map(r => `<tr>
+            <td class="text-xs" style="white-space:nowrap;">${SMX_UTILS.formatDate(r.created_at)}</td>
+            <td class="text-xs"><strong>${SMX_UTILS.esc(r.actor_email || 'system')}</strong><br>${SMX_UTILS.esc(r.actor_role || '')}</td>
+            <td class="font-mono text-xs fw-600">${SMX_UTILS.esc(r.action)}</td>
+            <td class="text-xs">${SMX_UTILS.esc(r.entity_type)} #${SMX_UTILS.esc(r.entity_id || '')}</td>
+            <td class="text-xs" style="max-width:340px; word-break:break-word;">${SMX_UTILS.esc(r.details_json || '—')}</td>
+          </tr>`).join('')}</tbody>
+        </table>`;
+      }
+      document.getElementById('a-go').addEventListener('click', load);
+      load();
+    })();
+  </script>
+</body>
+</html>

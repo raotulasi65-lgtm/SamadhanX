@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Department Officer Dashboard — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1 id="off-title">Dashboard</h1>
+        </div>
+        <div class="flex gap-1 flex-wrap">
+          <a href="/officer/complaints" class="btn btn-primary btn-sm" data-i18n="all_complaints">All Complaints</a>
+          <a href="/officer/assign" class="btn btn-outline btn-sm" data-i18n="task_assignments">Task Assignments</a>
+          <a href="/officer/delayed" class="btn btn-danger btn-sm" data-i18n="delayed_complaints">Delayed Complaints</a>
+        </div>
+      </div>
+
+      <div id="page-error" class="alert alert-danger hidden"></div>
+      <div id="delayed-alert" class="alert alert-danger hidden"></div>
+
+      <div class="kpi-grid mb-3">
+        <div class="kpi-card info"><div class="kpi-value" id="k-new">—</div><div class="kpi-label">Newly Assigned Complaints</div></div>
+        <div class="kpi-card info"><div class="kpi-value" id="k-progress">—</div><div class="kpi-label">Work in Progress</div></div>
+        <div class="kpi-card amber"><div class="kpi-value" id="k-await">—</div><div class="kpi-label">Waiting for Citizen Approval</div></div>
+        <div class="kpi-card green"><div class="kpi-value" id="k-completed">—</div><div class="kpi-label">Completed Complaints</div></div>
+      </div>
+
+      <div class="grid-2 mb-3">
+        <div class="card">
+          <div class="card-header"><h3>Newly Assigned Complaints</h3><a href="/officer/complaints?status=Assigned" class="btn btn-outline btn-sm">View All</a></div>
+          <div id="sec-new" class="table-wrap"><span class="spinner"></span></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Work in Progress</h3><a href="/officer/complaints?status=In+Progress" class="btn btn-outline btn-sm">View All</a></div>
+          <div id="sec-prog" class="table-wrap"><span class="spinner"></span></div>
+        </div>
+      </div>
+
+      <div class="grid-2 mb-3">
+        <div class="card">
+          <div class="card-header"><h3>Waiting for Citizen Approval</h3><a href="/officer/verification" class="btn btn-outline btn-sm">View All</a></div>
+          <div id="sec-citizen" class="table-wrap"><span class="spinner"></span></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Completed Complaints</h3><a href="/officer/complaints?status=Citizen-Verified+Resolved" class="btn btn-outline btn-sm">All Completed</a></div>
+          <div id="sec-done" class="table-wrap"><span class="spinner"></span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Employees</h3><a href="/officer/team" class="btn btn-outline btn-sm">Employee Management</a></div>
+        <div id="team-snap" class="table-wrap"><span class="spinner"></span></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['officer']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/officer/dashboard');
+      SMX_LAYOUT.renderPublicFooter();
+      if (user.profile && user.profile.department_name) {
+        document.getElementById('off-title').textContent = `${user.profile.department_name}`;
+      }
+
+      const errEl = document.getElementById('page-error');
+      function showErr(msg) {
+        errEl.textContent = msg;
+        errEl.classList.remove('hidden');
+      }
+
+      function renderMiniTable(items, emptyMsg) {
+        if (!items.length) return `<div class="empty-state">${emptyMsg}</div>`;
+        return `<table class="data-table">
+          <thead><tr><th>Complaint ID</th><th>Location</th><th>Priority</th><th>Date</th><th>Assigned Employee</th><th></th></tr></thead>
+          <tbody>${items.slice(0, 8).map(c => `<tr>
+            <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}${c.has_pending_approval ? ' <span class="badge badge-saffron">Review</span>' : ''}</td>
+            <td class="text-xs">${SMX_UTILS.esc(c.village_name || c.location_text || '—')}</td>
+            <td>${SMX_UTILS.priorityBadge(c.priority)}</td>
+            <td class="text-xs">${SMX_UTILS.formatShortDate(c.created_at)}</td>
+            <td class="text-xs">${SMX_UTILS.esc(c.assigned_employee_name || 'Unassigned')}</td>
+            <td><a href="/officer/complaints/${c.id}" class="btn btn-outline btn-sm">Open</a></td>
+          </tr>`).join('')}</tbody>
+        </table>`;
+      }
+
+      async function loadAll() {
+        try {
+          const o = await SMX_API.get('/api/officer/overview');
+          document.getElementById('k-new').textContent = o.new_complaints ?? 0;
+          document.getElementById('k-progress').textContent = (o.in_progress ?? 0) + (o.awaiting_officer_approval ?? 0) + (o.reopened_complaints ?? 0);
+          document.getElementById('k-await').textContent = o.awaiting_verification ?? 0;
+          document.getElementById('k-completed').textContent = o.citizen_verified ?? o.resolved_complaints ?? 0;
+
+          if (o.delayed_complaints > 0) {
+            const da = document.getElementById('delayed-alert');
+            da.innerHTML = `<strong>${o.delayed_complaints} delayed complaint(s)</strong> require attention. <a href="/officer/delayed"><strong>Open Delayed Complaints →</strong></a>`;
+            da.classList.remove('hidden');
+          }
+        } catch (e) {
+          showErr(`Could not load dashboard counts: ${e.message}`);
+        }
+
+        try {
+          const all = await SMX_API.get('/api/officer/complaints?limit=200');
+          const items = all.items || [];
+          document.getElementById('sec-new').innerHTML = renderMiniTable(items.filter(c => ['Submitted', 'Under AI Analysis', 'Assigned'].includes(c.status)), 'No newly assigned complaints.');
+          document.getElementById('sec-prog').innerHTML = renderMiniTable(items.filter(c => ['In Progress', 'Transferred', 'Awaiting Officer Approval', 'Reopened'].includes(c.status)), 'No complaints currently in progress.');
+          document.getElementById('sec-citizen').innerHTML = renderMiniTable(items.filter(c => ['Awaiting Citizen Verification', 'Resolution Submitted'].includes(c.status)), 'No complaints waiting for citizen approval.');
+          document.getElementById('sec-done').innerHTML = renderMiniTable(items.filter(c => c.status === 'Citizen-Verified Resolved'), 'No completed complaints yet.');
+        } catch (e) {
+          const msg = `<div class="alert alert-danger">${SMX_UTILS.esc(e.message)}</div>`;
+          document.getElementById('sec-new').innerHTML = msg;
+          document.getElementById('sec-prog').innerHTML = msg;
+          document.getElementById('sec-citizen').innerHTML = msg;
+          document.getElementById('sec-done').innerHTML = msg;
+        }
+
+        try {
+          const team = await SMX_API.get('/api/officer/team');
+          document.getElementById('team-snap').innerHTML = team.length ? `<table class="data-table">
+            <thead><tr><th>Name</th><th>ID</th><th>Designation</th><th>Assigned</th><th>Pending</th><th>Completed</th><th>Availability</th></tr></thead>
+            <tbody>${team.map(e => `<tr>
+              <td class="fw-600">${SMX_UTILS.esc(e.full_name)}</td>
+              <td class="font-mono text-xs">${SMX_UTILS.esc(e.employee_code)}</td>
+              <td class="text-small">${SMX_UTILS.esc(e.designation)}</td>
+              <td>${e.assigned_workload}</td>
+              <td>${e.active_tasks}</td>
+              <td class="text-green fw-600">${e.completed_tasks}</td>
+              <td>${e.is_available !== false ? '<span class="badge badge-green">Available</span>' : '<span class="badge badge-gray">Busy</span>'}</td>
+            </tr>`).join('')}</tbody>
+          </table>` : '<div class="empty-state">No employees found.</div>';
+        } catch (e) {
+          document.getElementById('team-snap').innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(e.message)}</div>`;
+        }
+      }
+
+      loadAll();
+    })();
+  </script>
+</body>
+</html>

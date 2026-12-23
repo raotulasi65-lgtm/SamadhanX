@@ -1,0 +1,61 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Submit Resolution — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><h1>Submit Resolution</h1></div>
+      </div>
+      <div class="card">
+        <div id="res-list" class="table-wrap"><div class="empty-state"><span class="spinner"></span></div></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['officer']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/officer/resolve');
+      SMX_LAYOUT.renderPublicFooter();
+      try {
+        const data = await SMX_API.get('/api/complaints?limit=100');
+        const active = data.items.filter(c => !['Citizen-Verified Resolved', 'Awaiting Citizen Verification'].includes(c.status));
+        const box = document.getElementById('res-list');
+        if (!active.length) {
+          box.innerHTML = '<div class="empty-state">All assigned complaints are either awaiting citizen verification or verified resolved.</div>';
+          return;
+        }
+        box.innerHTML = `<table class="data-table">
+          <thead><tr><th>ID</th><th>Summary</th><th>Priority</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            ${active.map(c => `
+              <tr>
+                <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}</td>
+                <td class="text-small">${SMX_UTILS.esc(c.summary)}</td>
+                <td>${SMX_UTILS.priorityBadge(c.priority)}</td>
+                <td>${SMX_UTILS.statusBadge(c.status)}</td>
+                <td><a href="/officer/complaints/${c.id}" class="btn btn-success btn-sm">Open &amp; Resolve</a></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>`;
+      } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+    })();
+  </script>
+</body>
+</html>

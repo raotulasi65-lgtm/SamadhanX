@@ -1,0 +1,123 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assign Complaints — SAMADHANX Officer</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1>Assign Complaints to Team</h1>
+          
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <h3>Assign a Complaint</h3>
+        <form id="assign-form" class="mt-2">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Complaint *</label>
+              <select id="a-comp" class="form-control" required></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Department Employee *</label>
+              <select id="a-emp" class="form-control" required></select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Expected Resolution Date</label>
+              <input type="date" id="a-due" class="form-control">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Priority</label>
+              <select id="a-pri" class="form-control">
+                <option value="">Keep current</option>
+                <option>Low</option><option>Medium</option><option>High</option><option>Urgent</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Instructions for Employee</label>
+            <textarea id="a-note" class="form-control" style="min-height:70px;" placeholder="Inspect site and report status…"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Assign to Employee</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Active Complaint Assignments</h3>
+        <div id="assign-list" class="table-wrap mt-2"><span class="spinner"></span></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['officer']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/officer/assign');
+      SMX_LAYOUT.renderPublicFooter();
+
+      async function load() {
+        const [compsRes, team] = await Promise.all([
+          SMX_API.get('/api/officer/complaints?limit=200'),
+          SMX_API.get('/api/officer/team'),
+        ]);
+        const openComps = compsRes.items.filter(c => c.status !== 'Citizen-Verified Resolved' && c.status !== 'Rejected');
+        document.getElementById('a-comp').innerHTML = openComps.length
+          ? openComps.map(c => `<option value="${c.id}">${SMX_UTILS.esc(c.complaint_code)} — ${SMX_UTILS.esc(c.village_name || c.location_text || '')} (${SMX_UTILS.esc(c.status)})</option>`).join('')
+          : '<option value="">No open complaints</option>';
+        document.getElementById('a-emp').innerHTML = team.length
+          ? team.map(e => `<option value="${e.id}">${SMX_UTILS.esc(e.full_name)} (${SMX_UTILS.esc(e.employee_code)}) — ${e.active_tasks} active</option>`).join('')
+          : '<option value="">No team members — add one in Department Team</option>';
+
+        document.getElementById('assign-list').innerHTML = openComps.length ? `<table class="data-table">
+          <thead><tr><th>Complaint ID</th><th>Locality</th><th>Assigned Employee</th><th>Status</th><th>Priority</th><th>Due</th><th></th></tr></thead>
+          <tbody>${openComps.map(c => `<tr>
+            <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}</td>
+            <td class="text-xs">${SMX_UTILS.esc(c.village_name || c.location_text || '—')}</td>
+            <td class="text-small">${c.assigned_employee_name ? `<strong>${SMX_UTILS.esc(c.assigned_employee_name)}</strong>` : '<span class="badge badge-amber">Unassigned</span>'}</td>
+            <td>${SMX_UTILS.statusBadge(c.status)}</td>
+            <td>${SMX_UTILS.priorityBadge(c.priority)}</td>
+            <td class="text-xs">${SMX_UTILS.formatShortDate(c.estimated_resolution_date || c.due_date)}</td>
+            <td><a href="/officer/complaints/${c.id}" class="btn btn-outline btn-sm">Open</a></td>
+          </tr>`).join('')}</tbody>
+        </table>` : '<div class="empty-state">All complaints resolved!</div>';
+      }
+
+      document.getElementById('assign-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const cid = document.getElementById('a-comp').value;
+        const eid = document.getElementById('a-emp').value;
+        if (!cid || !eid) return;
+        try {
+          await SMX_API.post(`/api/officer/complaints/${cid}/assign-employee`, {
+            employee_id: parseInt(eid, 10),
+            estimated_resolution_date: document.getElementById('a-due').value || null,
+            priority: document.getElementById('a-pri').value || null,
+            instructions: document.getElementById('a-note').value.trim() || null,
+          });
+          e.target.reset();
+          SMX_UTILS.toast('Complaint assigned to department employee.', 'success');
+          load();
+        } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+      });
+      load();
+    })();
+  </script>
+</body>
+</html>

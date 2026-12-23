@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Help and Support — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><h1 data-i18n="nav_help">Help and Support</h1></div>
+      </div>
+
+      <div class="grid-3 mb-3">
+        <div class="card" style="border-left:4px solid var(--navy-800);">
+          <h3>Phone Support</h3>
+          <div style="font-size:1.35rem; font-weight:800;"><a href="tel:987654321" style="color:var(--navy-900);">987654321</a></div>
+          <p class="text-xs text-muted mt-1">Mon–Sat, 9:00 AM – 6:00 PM</p>
+        </div>
+        <div class="card" style="border-left:4px solid var(--saffron-500);">
+          <h3>Email Support</h3>
+          <div class="fw-700" style="font-size:1.05rem;"><a href="mailto:SamadhanX@gmail.com" style="color:var(--navy-900);">SamadhanX@gmail.com</a></div>
+          <p class="text-xs text-muted mt-1">Click to send an email directly</p>
+        </div>
+        <div class="card" style="border-left:4px solid var(--green-600);">
+          <h3>Supported Languages</h3>
+          <p class="text-xs text-secondary" style="margin:0;">English, Telugu (తెలుగు), Hindi (हिन्दी), Tamil (தமிழ்), Kannada (ಕನ್ನಡ), Malayalam (മലയാളം), Marathi (मराठी), Bengali (বাংলা)</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Frequently Asked Questions</h3>
+        <div id="faq-box" class="mt-2"><span class="spinner"></span></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['citizen']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/citizen/help');
+      SMX_LAYOUT.renderPublicFooter();
+
+      try {
+        const faqs = await SMX_API.get('/api/public/faqs');
+        document.getElementById('faq-box').innerHTML = faqs.map(f => `
+          <details class="faq-item">
+            <summary>${SMX_UTILS.esc(f.question)}</summary>
+            <p>${SMX_UTILS.esc(f.answer)}</p>
+          </details>
+        `).join('');
+      } catch {
+        document.getElementById('faq-box').innerHTML = '<div class="empty-state">Unable to load FAQs right now.</div>';
+      }
+    })();
+  </script>
+</body>
+</html>

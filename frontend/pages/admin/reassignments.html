@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Complaint Reassignments — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header"><div><h1 data-i18n="admin_reassignments">Complaint Reassignments</h1></div></div>
+
+      <div id="page-error" class="alert alert-danger hidden mb-3"></div>
+
+      <!-- Direct Reassignment Tool (loads all complaints, departments, and officers dynamically) -->
+      <div class="card mb-3" style="border-top:3px solid var(--navy-800);">
+        <div class="card-header"><h3>Reassign Complaint</h3></div>
+        <form id="direct-reassign-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="ra-complaint">Complaint <span class="req">*</span></label>
+              <select id="ra-complaint" class="form-control" required><option value="">Loading complaints…</option></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ra-dept">Target Department <span class="req">*</span></label>
+              <select id="ra-dept" class="form-control" required><option value="">Loading departments…</option></select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="ra-officer">Officer (Optional)</label>
+              <select id="ra-officer" class="form-control"><option value="">Auto-assign by department</option></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ra-reason">Reason <span class="req">*</span></label>
+              <input type="text" id="ra-reason" class="form-control" required minlength="5" placeholder="Reason for reassignment…">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-saffron btn-sm" id="ra-submit-btn">Reassign Complaint</button>
+        </form>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3>Pending Transfer Recommendations</h3><span class="badge badge-amber" id="pt-count">0</span></div>
+        <div id="pending-box" class="table-wrap"><div class="empty-state"><span class="spinner"></span></div></div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3>Transfer History</h3></div>
+        <div id="tr-history-box" class="table-wrap"><div class="empty-state"><span class="spinner"></span></div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Reassignment Log</h3></div>
+        <div id="box" class="table-wrap"><div class="empty-state"><span class="spinner"></span></div></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/reassignments');
+      SMX_LAYOUT.renderPublicFooter();
+
+      const errBanner = document.getElementById('page-error');
+      function showErr(msg) {
+        errBanner.textContent = msg;
+        errBanner.classList.remove('hidden');
+      }
+
+      let allOfficers = [];
+
+      async function loadFormData() {
+        try {
+          const [compRes, depts, officers] = await Promise.all([
+            SMX_API.get('/api/complaints?limit=200'),
+            SMX_API.get('/api/admin/departments'),
+            SMX_API.get('/api/admin/officers'),
+          ]);
+          const comps = compRes.items || [];
+          document.getElementById('ra-complaint').innerHTML = comps.length
+            ? '<option value="">Select complaint…</option>' + comps.map(c =>
+                `<option value="${c.id}">${SMX_UTILS.esc(c.complaint_code)} — ${SMX_UTILS.esc(c.department_name || 'Unassigned')} (${SMX_UTILS.esc(SMX_I18N.statusLabel(c.status))})</option>`
+              ).join('')
+            : '<option value="">No complaints available</option>';
+
+          document.getElementById('ra-dept').innerHTML = depts.length
+            ? '<option value="">Select department…</option>' + depts.map(d =>
+                `<option value="${d.id}">${SMX_UTILS.esc(d.name)}</option>`
+              ).join('')
+            : '<option value="">No departments available</option>';
+
+          allOfficers = (officers || []).filter(o => o.is_active !== false);
+          renderOfficerOptions();
+        } catch (err) {
+          showErr(`Failed to load reassignment form data: ${err.message}`);
+          document.getElementById('ra-complaint').innerHTML = '<option value="">Unable to load complaints</option>';
+          document.getElementById('ra-dept').innerHTML = '<option value="">Unable to load departments</option>';
+        }
+      }
+
+      function renderOfficerOptions(deptId = null) {
+        const list = deptId
+          ? allOfficers.filter(o => o.profile && String(o.profile.department_id) === String(deptId))
+          : allOfficers;
+        document.getElementById('ra-officer').innerHTML =
+          '<option value="">Auto-assign by department</option>' +
+          list.map(o => `<option value="${o.id}">${SMX_UTILS.esc(o.full_name)} (${SMX_UTILS.esc((o.profile && o.profile.department_name) || '—')})</option>`).join('');
+      }
+
+      document.getElementById('ra-dept').addEventListener('change', (e) => {
+        renderOfficerOptions(e.target.value || null);
+      });
+
+      document.getElementById('direct-reassign-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const cid = document.getElementById('ra-complaint').value;
+        const deptId = document.getElementById('ra-dept').value;
+        const offId = document.getElementById('ra-officer').value;
+        const reason = document.getElementById('ra-reason').value.trim();
+        if (!cid || !deptId || reason.length < 5) {
+          SMX_UTILS.toast('Select complaint, department, and enter a reason (min 5 chars).', 'error');
+          return;
+        }
+        const btn = document.getElementById('ra-submit-btn');
+        btn.disabled = true;
+        try {
+          await SMX_API.post(`/api/complaints/${cid}/transfer`, {
+            department_id: parseInt(deptId, 10),
+            officer_id: offId ? parseInt(offId, 10) : null,
+            assignment_type: 'transfer',
+            reason,
+          });
+          document.getElementById('ra-reason').value = '';
+          SMX_UTILS.toast('Complaint reassigned successfully.', 'success');
+          await Promise.all([loadFormData(), loadTables()]);
+        } catch (err) {
+          SMX_UTILS.toast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      async function loadTables() {
+        try {
+          const trs = await SMX_API.get('/api/admin/transfer-requests?status=all');
+          const pending = (trs || []).filter(t => t.transfer_status === 'pending');
+          document.getElementById('pt-count').textContent = pending.length;
+          document.getElementById('pending-box').innerHTML = pending.length ? `<table class="data-table">
+            <thead><tr><th>Complaint ID</th><th>From Dept</th><th>Recommended</th><th>Requested By</th><th>Reason</th><th>Actions</th></tr></thead>
+            <tbody>${pending.map(t => `<tr>
+              <td class="font-mono fw-600">${SMX_UTILS.esc(t.complaint_code || '—')}</td>
+              <td class="text-small">${SMX_UTILS.esc(t.original_department_name)}</td>
+              <td class="fw-600 text-navy">${SMX_UTILS.esc(t.recommended_department_name)}</td>
+              <td class="text-small">${SMX_UTILS.esc(t.requested_by_name)}</td>
+              <td class="text-xs">${SMX_UTILS.esc(t.reason)}</td>
+              <td class="flex gap-1 flex-wrap">
+                <button type="button" class="btn btn-success btn-sm tr-decide" data-id="${t.id}" data-dec="approve">Approve</button>
+                <button type="button" class="btn btn-danger btn-sm tr-decide" data-id="${t.id}" data-dec="reject">Reject</button>
+                <a href="/admin/complaints/${t.complaint_id}" class="btn btn-outline btn-sm">Open</a>
+              </td>
+            </tr>`).join('')}</tbody>
+          </table>` : '<div class="empty-state">No pending transfer recommendations.</div>';
+
+          document.querySelectorAll('.tr-decide').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const tid = btn.getAttribute('data-id');
+              const dec = btn.getAttribute('data-dec');
+              const notes = prompt(`Optional note for ${dec}:`) || '';
+              try {
+                const res = await SMX_API.post(`/api/admin/transfer-requests/${tid}/decide`, {
+                  decision: dec,
+                  decision_notes: notes.trim() || null,
+                });
+                SMX_UTILS.toast(res.message || 'Decision saved.', 'success');
+                await Promise.all([loadFormData(), loadTables()]);
+              } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+            });
+          });
+
+          document.getElementById('tr-history-box').innerHTML = (trs && trs.length) ? `<table class="data-table">
+            <thead><tr><th>Complaint ID</th><th>From</th><th>Recommended</th><th>Final Dept</th><th>Status</th><th>Requested By</th><th>Approved By</th><th>Reason</th><th>Date</th></tr></thead>
+            <tbody>${trs.map(t => `<tr>
+              <td class="font-mono fw-600">${SMX_UTILS.esc(t.complaint_code || '—')}</td>
+              <td class="text-small">${SMX_UTILS.esc(t.original_department_name)}</td>
+              <td class="text-small">${SMX_UTILS.esc(t.recommended_department_name)}</td>
+              <td class="fw-600">${SMX_UTILS.esc(t.final_department_name || '—')}</td>
+              <td><span class="badge ${t.transfer_status === 'pending' ? 'badge-amber' : t.transfer_status === 'rejected' ? 'badge-danger' : 'badge-green'}">${SMX_UTILS.esc(t.transfer_status)}</span></td>
+              <td class="text-xs">${SMX_UTILS.esc(t.requested_by_name)}</td>
+              <td class="text-xs">${SMX_UTILS.esc(t.approved_by_name || '—')}</td>
+              <td class="text-xs">${SMX_UTILS.esc(t.reason)}</td>
+              <td class="text-xs">${SMX_UTILS.formatDate(t.created_at)}</td>
+            </tr>`).join('')}</tbody>
+          </table>` : '<div class="empty-state">No transfer records yet.</div>';
+        } catch (err) {
+          document.getElementById('pending-box').innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(err.message)}</div>`;
+          document.getElementById('tr-history-box').innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(err.message)}</div>`;
+        }
+
+        try {
+          const rows = await SMX_API.get('/api/admin/reassignments');
+          document.getElementById('box').innerHTML = (rows && rows.length) ? `<table class="data-table">
+            <thead><tr><th>Complaint ID</th><th>New Department</th><th>Type</th><th>By</th><th>Reason</th><th>Date</th><th></th></tr></thead>
+            <tbody>${rows.map(r => `<tr>
+              <td class="font-mono fw-600">${SMX_UTILS.esc(r.complaint_code || '—')}</td>
+              <td class="fw-600">${SMX_UTILS.esc(r.new_department)}</td>
+              <td><span class="badge badge-purple">${SMX_UTILS.esc((r.assignment_type || '').replace(/_/g, ' '))}</span></td>
+              <td class="text-small">${SMX_UTILS.esc(r.assigned_by)}</td>
+              <td class="text-xs">${SMX_UTILS.esc(r.reason || '—')}</td>
+              <td class="text-xs">${SMX_UTILS.formatDate(r.created_at)}</td>
+              <td><a href="/admin/complaints/${r.complaint_id}" class="btn btn-outline btn-sm">Open</a></td>
+            </tr>`).join('')}</tbody>
+          </table>` : '<div class="empty-state">No reassignments recorded yet.</div>';
+        } catch (err) {
+          document.getElementById('box').innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(err.message)}</div>`;
+        }
+      }
+
+      await Promise.all([loadFormData(), loadTables()]);
+    })();
+  </script>
+</body>
+</html>

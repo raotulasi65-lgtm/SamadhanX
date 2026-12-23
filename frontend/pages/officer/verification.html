@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Citizen Verification — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header"><div><h1>Citizen Verification</h1></div></div>
+
+      <div id="page-error" class="alert alert-danger hidden mb-3"></div>
+
+      <div class="kpi-grid mb-3">
+        <div class="kpi-card amber"><div class="kpi-value" id="v-await">—</div><div class="kpi-label">Waiting for Citizen Approval</div></div>
+        <div class="kpi-card green"><div class="kpi-value" id="v-ok">—</div><div class="kpi-label">Completed Complaints</div></div>
+      </div>
+
+      <div class="card mb-3">
+        <h3>Waiting for Citizen Approval</h3>
+        <div id="box-await" class="table-wrap mt-2"><span class="spinner"></span></div>
+      </div>
+      <div class="card">
+        <h3>Completed Complaints</h3>
+        <div id="box-ok" class="table-wrap mt-2"><span class="spinner"></span></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['officer']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/officer/verification');
+      SMX_LAYOUT.renderPublicFooter();
+
+      const render = (items, emptyMsg) => items.length ? `<table class="data-table">
+        <thead><tr><th>Complaint ID</th><th>Location</th><th>Assigned Employee</th><th>Status</th><th>Updated</th><th></th></tr></thead>
+        <tbody>${items.map(c => `<tr>
+          <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}</td>
+          <td class="text-small">${SMX_UTILS.esc(c.village_name || c.location_text || '—')}</td>
+          <td class="text-xs">${SMX_UTILS.esc(c.assigned_employee_name || '—')}</td>
+          <td>${SMX_UTILS.statusBadge(c.status)}</td>
+          <td class="text-xs">${SMX_UTILS.formatShortDate(c.updated_at)}</td>
+          <td><a href="/officer/complaints/${c.id}" class="btn btn-outline btn-sm">Open</a></td>
+        </tr>`).join('')}</tbody>
+      </table>` : `<div class="empty-state">${emptyMsg}</div>`;
+
+      try {
+        const data = await SMX_API.get('/api/officer/citizen-verification');
+        document.getElementById('v-await').textContent = data.counts.awaiting;
+        document.getElementById('v-ok').textContent = data.counts.verified;
+        document.getElementById('box-await').innerHTML = render(data.awaiting, 'No complaints waiting for citizen approval.');
+        document.getElementById('box-ok').innerHTML = render(data.verified, 'No completed complaints yet.');
+      } catch (err) {
+        const e = document.getElementById('page-error');
+        e.textContent = err.message;
+        e.classList.remove('hidden');
+        document.getElementById('box-await').innerHTML = '';
+        document.getElementById('box-ok').innerHTML = '';
+      }
+    })();
+  </script>
+</body>
+</html>

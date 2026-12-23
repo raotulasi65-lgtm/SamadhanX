@@ -1,0 +1,98 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Department Management — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header"><div><h1>Department Management</h1></div></div>
+      <div class="card mb-3">
+        <h3>Create Department</h3>
+        <form id="dept-form" class="mt-2">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Code</label><input id="d-code" class="form-control" placeholder="PARKS" required></div>
+            <div class="form-group"><label class="form-label">Department Name</label><input id="d-name" class="form-control" placeholder="Parks & Recreation" required></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">SLA (Days)</label><input type="number" id="d-sla" class="form-control" value="7" min="1" required></div>
+            <div class="form-group"><label class="form-label">Contact Email</label><input id="d-email" class="form-control" placeholder="dept@samadhanx.gov"></div>
+          </div>
+          <div class="form-group"><label class="form-label">Description</label><input id="d-desc" class="form-control"></div>
+          <button type="submit" class="btn btn-saffron btn-sm">Add Department</button>
+        </form>
+      </div>
+      <div class="card mb-3">
+        <h3>Department Performance Overview</h3>
+        <div id="perf-box" class="table-wrap mt-2"><span class="spinner"></span></div>
+      </div>
+      <div class="card"><div id="box" class="table-wrap"><span class="spinner"></span></div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/departments');
+      SMX_LAYOUT.renderPublicFooter();
+      async function load() {
+        const [rows, perf] = await Promise.all([
+          SMX_API.get('/api/admin/departments'),
+          SMX_API.get('/api/admin/department-performance'),
+        ]);
+        document.getElementById('perf-box').innerHTML = `<table class="data-table">
+          <thead><tr><th>Department</th><th>Total</th><th>Resolved</th><th>Pending</th><th>Delayed</th><th>Resolution %</th><th>Avg Time</th></tr></thead>
+          <tbody>${perf.map(p => `<tr>
+            <td class="fw-600">${SMX_UTILS.esc(p.name)}</td>
+            <td>${p.total}</td>
+            <td class="text-green fw-600">${p.resolved}</td>
+            <td>${p.pending}</td>
+            <td class="${p.delayed ? 'text-danger fw-600' : ''}">${p.delayed}</td>
+            <td>${p.resolution_rate}%</td>
+            <td class="text-xs">${p.avg_resolution_hours !== null ? `${p.avg_resolution_hours}h` : '—'}</td>
+          </tr>`).join('')}</tbody>
+        </table>`;
+        document.getElementById('box').innerHTML = `<table class="data-table">
+          <thead><tr><th>Code</th><th>Name</th><th>SLA</th><th>Categories</th><th>Officers</th><th>Complaints</th><th>Status</th></tr></thead>
+          <tbody>
+            ${rows.map(d => `<tr>
+              <td class="font-mono fw-600">${SMX_UTILS.esc(d.code)}</td>
+              <td><div class="fw-600">${SMX_UTILS.esc(d.name)}</div><div class="text-xs text-muted">${SMX_UTILS.esc(d.description || '')}</div></td>
+              <td>${d.sla_days}d</td><td>${d.category_count}</td><td>${d.officer_count}</td><td>${d.complaint_count}</td>
+              <td>${d.is_active ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-gray">Inactive</span>'}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+      }
+      document.getElementById('dept-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await SMX_API.post('/api/admin/departments', {
+            code: document.getElementById('d-code').value.trim(),
+            name: document.getElementById('d-name').value.trim(),
+            sla_days: parseInt(document.getElementById('d-sla').value, 10),
+            contact_email: document.getElementById('d-email').value.trim() || null,
+            description: document.getElementById('d-desc').value.trim() || null,
+          });
+          e.target.reset();
+          SMX_UTILS.toast('Department created.', 'success');
+          load();
+        } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+      });
+      load();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>State Dashboard — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><h1>Dashboard</h1></div>
+        <div class="flex gap-1 flex-wrap">
+          <button type="button" class="btn btn-outline btn-sm" id="export-csv-btn">Export CSV</button>
+          <a href="/admin/verification" class="btn btn-primary btn-sm">Citizen Verification</a>
+          <a href="/admin/escalations" class="btn btn-danger btn-sm">Delayed Complaints</a>
+        </div>
+      </div>
+
+      <div class="kpi-grid mb-3">
+        <div class="kpi-card"><div class="kpi-value" id="k-total">—</div><div class="kpi-label">Total Complaints</div></div>
+        <div class="kpi-card info"><div class="kpi-value" id="k-prog">—</div><div class="kpi-label">In Progress</div></div>
+        <div class="kpi-card saffron"><div class="kpi-value" id="k-await-ver">—</div><div class="kpi-label">Waiting for Citizen Approval</div></div>
+        <div class="kpi-card green"><div class="kpi-value" id="k-resolved">—</div><div class="kpi-label">Citizen Verified</div></div>
+        <div class="kpi-card danger"><div class="kpi-value" id="k-reopened">—</div><div class="kpi-label">Reopened</div></div>
+        <div class="kpi-card saffron"><div class="kpi-value" id="k-transfers">—</div><div class="kpi-label">Pending Transfers</div></div>
+        <div class="kpi-card amber"><div class="kpi-value" id="k-pending">—</div><div class="kpi-label">Pending</div></div>
+        <div class="kpi-card danger"><div class="kpi-value" id="k-delayed">—</div><div class="kpi-label">Delayed</div></div>
+        <div class="kpi-card info"><div class="kpi-value" id="k-officers">—</div><div class="kpi-label">Active Officers</div></div>
+        <div class="kpi-card"><div class="kpi-value" id="k-depts">—</div><div class="kpi-label">Departments</div></div>
+        <div class="kpi-card saffron"><div class="kpi-value" id="k-avg">—</div><div class="kpi-label">Avg Resolution</div></div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3>Department Monitoring (5 Core Departments)</h3><a href="/admin/departments" class="btn btn-outline btn-sm">All Departments</a></div>
+        <div id="five-dept-box" class="table-wrap"><span class="spinner"></span></div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3>Statewide Complaint Groups</h3><a href="/admin/clusters" class="btn btn-outline btn-sm">Manage Groups</a></div>
+        <div id="issues-box" class="table-wrap"><span class="spinner"></span></div>
+      </div>
+
+      <div class="grid-2 mb-3">
+        <div class="card"><h3>Complaints by Department</h3><div class="chart-box mt-1"><canvas id="ch-dept"></canvas></div></div>
+        <div class="card"><h3>Complaints by District</h3><div class="chart-box mt-1"><canvas id="ch-dist"></canvas></div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Regional Summary</h3></div>
+        <div id="dist-table" class="table-wrap"></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/dashboard');
+      SMX_LAYOUT.renderPublicFooter();
+
+      document.getElementById('export-csv-btn').addEventListener('click', () => {
+        SMX_API.downloadFile('/api/analytics/export-csv', 'samadhanx_complaints_report.csv').catch(e => SMX_UTILS.toast(e.message, 'error'));
+      });
+
+      try {
+        const five = await SMX_API.get('/api/admin/five-departments');
+        document.getElementById('five-dept-box').innerHTML = `<table class="data-table">
+          <thead><tr><th>Department</th><th>Total</th><th>Pending</th><th>High Priority</th><th>Delayed</th><th>Resolved</th><th>Awaiting Verification</th><th>Citizen Verified</th><th>Employees</th></tr></thead>
+          <tbody>${five.map(d => `<tr>
+            <td class="fw-600">${SMX_UTILS.esc(d.name)}</td>
+            <td>${d.total}</td>
+            <td>${d.pending}</td>
+            <td class="${d.high_priority ? 'text-saffron fw-600' : ''}">${d.high_priority}</td>
+            <td class="${d.delayed ? 'text-danger fw-600' : ''}">${d.delayed}</td>
+            <td>${d.resolved}</td>
+            <td>${d.awaiting_verification}</td>
+            <td class="text-green fw-600">${d.citizen_verified}</td>
+            <td>${d.employee_count}</td>
+          </tr>`).join('')}</tbody>
+        </table>`;
+      } catch {}
+
+      try {
+        const issues = await SMX_API.get('/api/admin/statewide-issues');
+        document.getElementById('issues-box').innerHTML = issues.length ? `<table class="data-table">
+          <thead><tr><th>Issue</th><th>Department</th><th>Locality</th><th>Affected Citizens</th><th>Priority</th><th>Status</th></tr></thead>
+          <tbody>${issues.map(it => `<tr>
+            <td class="fw-600">${SMX_UTILS.esc(it.issue)}</td>
+            <td class="text-small">${SMX_UTILS.esc(it.department)}</td>
+            <td class="text-small">${SMX_UTILS.esc(it.locality)}</td>
+            <td class="fw-700 text-navy">${it.affected_citizens}</td>
+            <td>${SMX_UTILS.priorityBadge(it.priority)}</td>
+            <td>${SMX_UTILS.statusBadge(it.status)}</td>
+          </tr>`).join('')}</tbody>
+        </table>` : '<div class="empty-state">No grouped community issues yet.</div>';
+      } catch {}
+
+      try {
+        const st = await SMX_API.get('/api/admin/state-overview');
+        document.getElementById('k-total').textContent = st.total_complaints;
+        document.getElementById('k-prog').textContent = st.in_progress ?? 0;
+        document.getElementById('k-await-ver').textContent = st.awaiting_verification ?? 0;
+        document.getElementById('k-resolved').textContent = st.resolved_complaints;
+        document.getElementById('k-reopened').textContent = st.reopened ?? 0;
+        document.getElementById('k-transfers').textContent = st.pending_transfers ?? 0;
+        document.getElementById('k-pending').textContent = st.pending_complaints;
+        document.getElementById('k-delayed').textContent = st.delayed_complaints;
+        document.getElementById('k-officers').textContent = st.active_officers;
+        document.getElementById('k-depts').textContent = st.total_departments;
+        document.getElementById('k-avg').textContent = st.avg_resolution_hours !== null ? `${st.avg_resolution_hours}h` : '—';
+
+        const dists = st.districts || [];
+        SMX_UTILS.makeBarChart('ch-dist', dists.map(d => d.district), dists.map(d => d.total), '#e87a1e');
+        document.getElementById('dist-table').innerHTML = `<table class="data-table">
+          <thead><tr><th>Region</th><th>Total</th><th>Resolved</th><th>Pending</th><th>Delayed</th><th>Resolution %</th></tr></thead>
+          <tbody>${dists.map(d => `<tr>
+            <td class="fw-600">${SMX_UTILS.esc(d.district)}</td>
+            <td>${d.total}</td><td class="text-green fw-600">${d.resolved}</td><td>${d.pending}</td>
+            <td class="${d.delayed ? 'text-danger fw-600' : ''}">${d.delayed}</td><td>${d.resolution_rate}%</td>
+          </tr>`).join('')}</tbody>
+        </table>`;
+      } catch (e) { SMX_UTILS.toast(e.message, 'error'); }
+
+      try {
+        const a = await SMX_API.get('/api/analytics/admin');
+        const dk = Object.keys(a.by_department || {});
+        SMX_UTILS.makeBarChart('ch-dept', dk, dk.map(k => a.by_department[k]), '#0b2545');
+      } catch {}
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Citizen Management — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header"><div><h1>Citizen Management</h1></div></div>
+      <div class="card"><div id="box" class="table-wrap"><span class="spinner"></span></div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/citizens');
+      SMX_LAYOUT.renderPublicFooter();
+      async function load() {
+        const rows = await SMX_API.get('/api/admin/citizens');
+        document.getElementById('box').innerHTML = `<table class="data-table">
+          <thead><tr><th>Name</th><th>Email / Mobile</th><th>Region</th><th>Complaints</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${rows.map(u => `<tr>
+              <td class="fw-600">${SMX_UTILS.esc(u.full_name)}</td>
+              <td class="text-xs">${SMX_UTILS.esc(u.email)}<br>${SMX_UTILS.esc(u.mobile || '—')}</td>
+              <td class="text-small">${SMX_UTILS.esc(u.profile?.region_name || '—')}</td>
+              <td>${u.complaint_count}</td>
+              <td>${u.is_active ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-danger">Inactive</span>'}</td>
+              <td><button type="button" class="btn btn-outline btn-sm" data-id="${u.id}" data-act="${!u.is_active}">${u.is_active ? 'Deactivate' : 'Activate'}</button></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+        document.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', async () => {
+          await SMX_API.patch(`/api/admin/users/${b.dataset.id}/status`, { is_active: b.dataset.act === 'true' });
+          SMX_UTILS.toast('Account status updated.', 'success');
+          load();
+        }));
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

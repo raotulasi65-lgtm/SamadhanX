@@ -1,0 +1,79 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Delayed Complaints — SAMADHANX Officer</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1>Delayed Complaints Monitor</h1>
+          
+        </div>
+      </div>
+
+      <div class="card">
+        <div id="delayed-box" class="table-wrap"><div class="empty-state"><span class="spinner"></span></div></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['officer']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/officer/delayed');
+      SMX_LAYOUT.renderPublicFooter();
+
+      async function load() {
+        const rows = await SMX_API.get('/api/officer/delayed');
+        const box = document.getElementById('delayed-box');
+        if (!rows.length) {
+          box.innerHTML = '<div class="empty-state">No delayed complaints in your jurisdiction. Great job!</div>';
+          return;
+        }
+        box.innerHTML = `<table class="data-table">
+          <thead><tr><th>Complaint ID</th><th>Department</th><th>Locality</th><th>Pending Days</th><th>Assigned Employee</th><th>Status</th><th>Delay Reason</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${rows.map(c => `<tr style="background:#fff5f5;">
+              <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}<br>${SMX_UTILS.priorityBadge(c.priority)}</td>
+              <td class="text-small">${SMX_UTILS.esc(c.department_name)}</td>
+              <td class="text-small">${SMX_UTILS.esc(c.locality)}</td>
+              <td><strong class="text-danger">${c.pending_days}d</strong><div class="text-xs text-muted">${c.overdue_days}d overdue</div></td>
+              <td class="text-small">${SMX_UTILS.esc(c.assigned_employee)}</td>
+              <td>${SMX_UTILS.statusBadge(c.status)}</td>
+              <td class="text-xs">${SMX_UTILS.esc(c.delay_reason)}</td>
+              <td class="flex gap-1 flex-wrap">
+                <a href="/officer/complaints/${c.id}" class="btn btn-outline btn-sm">Open</a>
+                <button type="button" class="btn btn-danger btn-sm" data-esc="${c.id}" data-code="${SMX_UTILS.esc(c.complaint_code)}">Escalate</button>
+              </td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+        box.querySelectorAll('[data-esc]').forEach(btn => btn.addEventListener('click', async () => {
+          const reason = prompt(`Enter escalation reason for ${btn.dataset.code}:`, 'Pending past deadline — requires urgent resources.');
+          if (!reason) return;
+          try {
+            await SMX_API.post(`/api/officer/complaints/${btn.dataset.esc}/escalate?reason=${encodeURIComponent(reason)}`, {});
+            SMX_UTILS.toast('Complaint escalated to State Admin.', 'success');
+            load();
+          } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+        }));
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

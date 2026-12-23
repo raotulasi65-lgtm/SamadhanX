@@ -1,0 +1,108 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Department Management &amp; Employees — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1>Department Employees Management</h1>
+          
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <h3>Add Department Member</h3>
+        <form id="emp-form" class="mt-2">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Full Name *</label><input id="e-name" class="form-control" required></div>
+            <div class="form-group"><label class="form-label">Employee Code *</label><input id="e-code" class="form-control" placeholder="EMP-XX-09" required></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Department *</label><select id="e-dept" class="form-control" required></select></div>
+            <div class="form-group"><label class="form-label">Region</label><select id="e-reg" class="form-control"></select></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Designation *</label><input id="e-desig" class="form-control" value="Field Engineer" required></div>
+            <div class="form-group"><label class="form-label">Mobile</label><input id="e-mob" class="form-control"></div>
+          </div>
+          <button type="submit" class="btn btn-saffron btn-sm">Create Employee</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>All Department Employees</h3>
+        <div id="box" class="table-wrap mt-2"><span class="spinner"></span></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/employees');
+      SMX_LAYOUT.renderPublicFooter();
+
+      const [depts, regs] = await Promise.all([SMX_API.get('/api/admin/departments'), SMX_API.get('/api/admin/regions')]);
+      document.getElementById('e-dept').innerHTML = depts.map(d => `<option value="${d.id}">${SMX_UTILS.esc(d.name)}</option>`).join('');
+      document.getElementById('e-reg').innerHTML = '<option value="">Any region</option>' + regs.map(r => `<option value="${r.id}">${SMX_UTILS.esc(r.name)}</option>`).join('');
+
+      async function load() {
+        const rows = await SMX_API.get('/api/admin/employees');
+        document.getElementById('box').innerHTML = rows.length ? `<table class="data-table">
+          <thead><tr><th>Employee</th><th>Code</th><th>Department</th><th>Designation</th><th>Workload</th><th>Active</th><th>Completed</th><th>Status</th><th></th></tr></thead>
+          <tbody>${rows.map(e => `<tr>
+            <td><div class="fw-600">${SMX_UTILS.esc(e.full_name)}</div><div class="text-xs text-muted">${SMX_UTILS.esc(e.mobile || e.email || '')}</div></td>
+            <td class="font-mono text-xs">${SMX_UTILS.esc(e.employee_code)}</td>
+            <td class="text-small">${SMX_UTILS.esc(e.department_name)}</td>
+            <td class="text-small">${SMX_UTILS.esc(e.designation)}</td>
+            <td>${e.assigned_workload}</td>
+            <td><span class="badge badge-info">${e.active_tasks}</span></td>
+            <td><span class="badge badge-green">${e.completed_tasks}</span></td>
+            <td>${e.is_active ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-gray">Inactive</span>'}</td>
+            <td><button type="button" class="btn btn-outline btn-sm" data-eid="${e.id}" data-act="${!e.is_active}">${e.is_active ? 'Deactivate' : 'Activate'}</button></td>
+          </tr>`).join('')}</tbody>
+        </table>` : '<div class="empty-state">No employees found.</div>';
+
+        document.querySelectorAll('[data-eid]').forEach(b => b.addEventListener('click', async () => {
+          await SMX_API.put(`/api/admin/employees/${b.dataset.eid}`, { is_active: b.dataset.act === 'true' });
+          SMX_UTILS.toast('Employee updated.', 'success');
+          load();
+        }));
+      }
+
+      document.getElementById('emp-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await SMX_API.post('/api/admin/employees', {
+            full_name: document.getElementById('e-name').value.trim(),
+            employee_code: document.getElementById('e-code').value.trim(),
+            department_id: parseInt(document.getElementById('e-dept').value, 10),
+            region_id: document.getElementById('e-reg').value ? parseInt(document.getElementById('e-reg').value, 10) : null,
+            designation: document.getElementById('e-desig').value.trim(),
+            mobile: document.getElementById('e-mob').value.trim() || null,
+          });
+          e.target.reset();
+          SMX_UTILS.toast('Department employee created.', 'success');
+          load();
+        } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+      });
+      load();
+    })();
+  </script>
+</body>
+</html>

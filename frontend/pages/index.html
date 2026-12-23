@@ -1,0 +1,142 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+
+  <main id="main-content">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="hero-slogan" data-i18n="hero_slogan">Just Submit Your Complaint. We Forward It to the Right Department.</span>
+          <h1 data-i18n="hero_title">Citizen Grievance Redressal Portal</h1>
+          <p class="lead" data-i18n="hero_lead">
+            Describe any civic issue in English, Telugu, Hindi, Tamil, Kannada, Malayalam, Marathi, or Bengali.
+            SAMADHANX automatically forwards your complaint to the concerned department and tracks resolution until you confirm it is fixed.
+          </p>
+          <div class="flex gap-2 flex-wrap">
+            <a href="/citizen/submit" class="btn btn-saffron" data-i18n="raise_complaint">Submit a Complaint</a>
+            <a href="/track" class="btn btn-outline-light" data-i18n="nav_track">Track Complaint</a>
+          </div>
+        </div>
+        <div class="hero-panel">
+          <h3 data-i18n="hero_panel_title">How SAMADHANX Helps Citizens</h3>
+          <ul class="hero-checklist">
+            <li><span class="check-dot">✓</span><span data-i18n="hc_1">Accepts complaints in 8 Indian languages and keeps your original text</span></li>
+            <li><span class="check-dot">✓</span><span data-i18n="hc_2">Automatically identifies the concerned government department</span></li>
+            <li><span class="check-dot">✓</span><span data-i18n="hc_3">Forwards directly to your district and local officer queue</span></li>
+            <li><span class="check-dot">✓</span><span data-i18n="hc_4">Groups similar community issues while preserving every citizen ID</span></li>
+            <li><span class="check-dot">✓</span><span data-i18n="hc_5">Prioritizes delayed complaints and sends timely updates</span></li>
+            <li><span class="check-dot">✓</span><span data-i18n="hc_6">Closes complaints only after citizen confirmation — or reopens the same ID</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt">
+      <div class="container">
+        <div class="flex justify-between items-center flex-wrap gap-1 mb-2">
+          <h2 class="section-title" style="margin:0;" data-i18n="snapshot_title">Portal Snapshot</h2>
+        </div>
+        <div class="kpi-grid" id="home-stats">
+          <div class="kpi-card"><div class="kpi-value" id="stat-total">—</div><div class="kpi-label" data-i18n="stat_registered">Complaints Registered</div></div>
+          <div class="kpi-card green"><div class="kpi-value" id="stat-resolved">—</div><div class="kpi-label" data-i18n="stat_verified">Citizen-Verified Resolved</div></div>
+          <div class="kpi-card saffron"><div class="kpi-value" id="stat-progress">—</div><div class="kpi-label" data-i18n="stat_progress">In Progress / Assigned</div></div>
+          <div class="kpi-card info"><div class="kpi-value" id="stat-depts">—</div><div class="kpi-label" data-i18n="stat_depts">Government Departments</div></div>
+          <div class="kpi-card amber"><div class="kpi-value" id="stat-regions">—</div><div class="kpi-label" data-i18n="stat_regions">Regions Covered</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-title" data-i18n="hiw_title">How SAMADHANX Works</h2>
+        <div class="grid-4 mt-2">
+          <div class="step-card">
+            <span class="step-num">1</span>
+            <h3 data-i18n="hiw_step1_t">Describe the Problem</h3>
+            <p class="text-small text-secondary" data-i18n="hiw_step1_d">Write in English, Telugu, Hindi, or mixed language. Detect your locality and optionally attach photo evidence.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">2</span>
+            <h3 data-i18n="hiw_step2_t">Automatic Classification</h3>
+            <p class="text-small text-secondary" data-i18n="hiw_step2_d">The system identifies the language, understands the issue, and directs it to the concerned department.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">3</span>
+            <h3 data-i18n="hiw_step3_t">Department Action</h3>
+            <p class="text-small text-secondary" data-i18n="hiw_step3_d">The department officer assigns field staff, monitors progress, and submits resolution evidence.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">4</span>
+            <h3 data-i18n="hiw_step4_t">Citizen Confirmation</h3>
+            <p class="text-small text-secondary" data-i18n="hiw_step4_d">You confirm whether the problem is truly fixed. If not, reopen the exact same Complaint ID.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt">
+      <div class="container">
+        <h2 class="section-title" data-i18n="cap_title">Key Platform Capabilities</h2>
+        <div class="grid-3 mt-2">
+          <div class="card"><h3 data-i18n="cap_1_t">Multilingual Understanding</h3><p class="text-small text-secondary" data-i18n="cap_1_d">Native support for 8 Indian languages and mixed-language text while preserving original wording.</p></div>
+          <div class="card"><h3 data-i18n="cap_2_t">Automatic Department Forwarding</h3><p class="text-small text-secondary" data-i18n="cap_2_d">Citizens do not need to guess the department. Complaints are directed automatically.</p></div>
+          <div class="card"><h3 data-i18n="cap_3_t">Community Issue Grouping</h3><p class="text-small text-secondary" data-i18n="cap_3_d">Similar local complaints are grouped for faster action without deleting individual IDs.</p></div>
+          <div class="card"><h3 data-i18n="cap_4_t">Citizen Verification</h3><p class="text-small text-secondary" data-i18n="cap_4_d">Complaints close only after the citizen confirms the problem is actually solved.</p></div>
+          <div class="card"><h3 data-i18n="cap_5_t">Delayed Complaint Alerts</h3><p class="text-small text-secondary" data-i18n="cap_5_d">Overdue grievances are flagged automatically and prioritized for immediate action.</p></div>
+          <div class="card"><h3 data-i18n="cap_6_t">Privacy &amp; Accountability</h3><p class="text-small text-secondary" data-i18n="cap_6_d">Strict role-based access control, protected location details, and complete audit logs.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-title" data-i18n="faq_heading">Frequently Asked Questions</h2>
+        <div id="home-faqs" class="mt-2"><div class="empty-state"><span class="spinner"></span></div></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    SMX_LAYOUT.renderPublicHeader('/');
+    SMX_LAYOUT.renderPublicFooter();
+    SMX_I18N.applyTranslations();
+
+    (async () => {
+      try {
+        const info = await SMX_API.get('/api/public/info');
+        const s = info.demo_stats;
+        document.getElementById('stat-total').textContent = s.total_complaints;
+        document.getElementById('stat-resolved').textContent = s.verified_resolved;
+        document.getElementById('stat-progress').textContent = s.in_progress;
+        document.getElementById('stat-depts').textContent = s.departments;
+        document.getElementById('stat-regions').textContent = s.regions;
+      } catch {}
+
+      try {
+        const faqs = await SMX_API.get('/api/public/faqs');
+        document.getElementById('home-faqs').innerHTML = faqs.map(f => `
+          <details class="faq-item">
+            <summary>${SMX_UTILS.esc(f.question)}</summary>
+            <p>${SMX_UTILS.esc(f.answer)}</p>
+          </details>
+        `).join('');
+      } catch {
+        document.getElementById('home-faqs').innerHTML = '';
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Delayed Complaints &amp; Escalations — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1>Statewide Delayed Complaints &amp; Escalations</h1>
+          
+        </div>
+      </div>
+      <div class="card mb-3">
+        <h3>Overdue &amp; Delayed Complaints</h3>
+        <div id="delayed-box" class="table-wrap mt-2"><span class="spinner"></span></div>
+      </div>
+      <div class="card mb-3">
+        <h3>Officer Escalation / Transfer Requests</h3>
+        <div id="req-box" class="mt-2"><span class="spinner"></span></div>
+      </div>
+      <div class="card">
+        <h3>All Escalated &amp; Reopened Complaints</h3>
+        <div id="esc-box" class="table-wrap mt-2"></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/escalations');
+      SMX_LAYOUT.renderPublicFooter();
+
+      async function load() {
+        const delayed = await SMX_API.get('/api/admin/delayed');
+        const dbox = document.getElementById('delayed-box');
+        dbox.innerHTML = delayed.length ? `<table class="data-table">
+          <thead><tr><th>ID</th><th>Department</th><th>District / Locality</th><th>Officer / Staff</th><th>Pending / Overdue</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>${delayed.map(c => `<tr style="background:#fff5f5;">
+            <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}<br>${SMX_UTILS.priorityBadge(c.priority)}</td>
+            <td class="text-small">${SMX_UTILS.esc(c.department_name)}</td>
+            <td class="text-xs"><strong>${SMX_UTILS.esc(c.district_name)}</strong><br>${SMX_UTILS.esc(c.locality)}</td>
+            <td class="text-xs">${SMX_UTILS.esc(c.officer_name)}<br><span class="text-muted">${SMX_UTILS.esc(c.employee_name)}</span></td>
+            <td><strong class="text-danger">${c.pending_days}d</strong><div class="text-xs text-muted">${c.overdue_days}d overdue</div></td>
+            <td>${SMX_UTILS.statusBadge(c.status)}</td>
+            <td class="flex gap-1 flex-wrap">
+              <a href="/admin/complaints/${c.id}" class="btn btn-outline btn-sm">Manage</a>
+              <button type="button" class="btn btn-danger btn-sm" data-esc="${c.id}" data-code="${SMX_UTILS.esc(c.complaint_code)}">Escalate</button>
+            </td>
+          </tr>`).join('')}</tbody>
+        </table>` : '<div class="empty-state">No overdue complaints statewide!</div>';
+
+        dbox.querySelectorAll('[data-esc]').forEach(btn => btn.addEventListener('click', async () => {
+          const reason = prompt(`Escalation note for ${btn.dataset.code}:`, 'Escalated by State Admin for immediate resolution.');
+          if (!reason) return;
+          try {
+            await SMX_API.post(`/api/admin/complaints/${btn.dataset.esc}/escalate?reason=${encodeURIComponent(reason)}`, {});
+            SMX_UTILS.toast('Escalation recorded in audit log.', 'success');
+            load();
+          } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+        }));
+
+        const data = await SMX_API.get('/api/admin/escalations');
+        document.getElementById('req-box').innerHTML = data.requests.length ? data.requests.map(r => `
+          <div style="padding:0.65rem 0; border-bottom:1px solid var(--border-light);" class="flex justify-between flex-wrap gap-1">
+            <div><strong class="font-mono">${SMX_UTILS.esc(r.complaint_code)}</strong> — ${SMX_UTILS.esc(r.author_name)}<div class="text-small text-secondary">${SMX_UTILS.esc(r.message)}</div></div>
+            <a href="/admin/complaints/${r.complaint_id}" class="btn btn-outline btn-sm">Review &amp; Transfer</a>
+          </div>`).join('') : '<div class="empty-state">No officer transfer/escalation requests.</div>';
+
+        document.getElementById('esc-box').innerHTML = data.complaints.length ? `<table class="data-table">
+          <thead><tr><th>ID</th><th>Dept / Region</th><th>Priority</th><th>Status</th><th>Reopens</th><th></th></tr></thead>
+          <tbody>${data.complaints.map(c => `<tr>
+            <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}${c.is_overdue ? ' <span class="badge badge-danger">Delayed</span>' : ''}</td>
+            <td class="text-small">${SMX_UTILS.esc(c.department_name)}<br><span class="text-xs text-muted">${SMX_UTILS.esc(c.region_name || '')}</span></td>
+            <td>${SMX_UTILS.priorityBadge(c.priority)}</td>
+            <td>${SMX_UTILS.statusBadge(c.status)}</td>
+            <td>${c.reopen_count}</td>
+            <td><a href="/admin/complaints/${c.id}" class="btn btn-primary btn-sm">Action</a></td>
+          </tr>`).join('')}</tbody></table>` : '<div class="empty-state">No escalated or reopened complaints.</div>';
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verify or Reopen Complaints — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1>Verify Resolutions &amp; Reopen Complaints</h1>
+          
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <h3>Awaiting Your Verification</h3>
+        <div id="verify-list" class="mt-2"><div class="empty-state"><span class="spinner"></span></div></div>
+      </div>
+
+      <div class="card">
+        <h3>Previously Resolved (Can Reopen if Issue Returned)</h3>
+        <div id="resolved-list" class="mt-2"><div class="empty-state"><span class="spinner"></span></div></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['citizen']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/citizen/reopen');
+      SMX_LAYOUT.renderPublicFooter();
+
+      function renderCards(items, targetId, emptyMsg, btnLabel) {
+        const el = document.getElementById(targetId);
+        if (!items.length) {
+          el.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
+          return;
+        }
+        el.innerHTML = `<table class="data-table">
+          <thead><tr><th>Complaint ID</th><th>Summary</th><th>Department</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            ${items.map(c => `
+              <tr>
+                <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}</td>
+                <td class="text-small">${SMX_UTILS.esc(c.summary)}</td>
+                <td class="text-small">${SMX_UTILS.esc(c.department_name)}</td>
+                <td>${SMX_UTILS.statusBadge(c.status)}</td>
+                <td><a href="/citizen/complaints/${c.id}" class="btn btn-saffron btn-sm">${btnLabel}</a></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>`;
+      }
+
+      try {
+        const v = await SMX_API.get('/api/complaints?status=Awaiting+Citizen+Verification');
+        renderCards(v.items, 'verify-list', 'No complaints are currently waiting for your confirmation.', 'Confirm / Reopen');
+        const r = await SMX_API.get('/api/complaints?status=Citizen-Verified+Resolved');
+        renderCards(r.items, 'resolved-list', 'No verified complaints yet.', 'View / Reopen');
+      } catch (err) {
+        SMX_UTILS.toast(err.message, 'error');
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verification Queue — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><h1>Verification Queue</h1></div>
+        <select id="q-status" class="form-control" style="width:auto;"><option value="open">Open Items</option><option value="resolved">Resolved</option><option value="all">All</option></select>
+      </div>
+      <div id="box"><div class="card empty-state"><span class="spinner"></span></div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/ai-review');
+      SMX_LAYOUT.renderPublicFooter();
+
+      const depts = await SMX_API.get('/api/admin/departments');
+      async function load() {
+        const st = document.getElementById('q-status').value;
+        const rows = await SMX_API.get(`/api/admin/ai-review?status=${st}`);
+        const box = document.getElementById('box');
+        if (!rows.length) { box.innerHTML = '<div class="card empty-state">No review items found.</div>'; return; }
+        box.innerHTML = rows.map(r => `
+          <div class="card mb-2" style="border-left:4px solid ${r.status === 'open' ? 'var(--saffron-500)' : 'var(--green-600)'};">
+            <div class="flex justify-between flex-wrap gap-1 mb-1">
+              <div><strong class="font-mono">${SMX_UTILS.esc(r.complaint_code)}</strong> <span class="badge badge-amber">${SMX_UTILS.esc(r.review_reason)}</span> <span class="badge badge-gray">${SMX_UTILS.esc(r.status)}</span></div>
+              <a href="/admin/complaints/${r.complaint_id}" class="btn btn-outline btn-sm">Inspect Complaint</a>
+            </div>
+            <div class="text-small mb-1">${SMX_UTILS.esc(r.details || '')}</div>
+            <div class="text-xs text-muted mb-2">Region: ${SMX_UTILS.esc(r.region_name || '—')} • Predicted: ${SMX_UTILS.esc(r.predicted_category || '—')} • Score: ${r.confidence != null ? (r.confidence*100).toFixed(1)+'%' : 'N/A'}</div>
+            ${r.status === 'open' ? `
+              <form class="rev-form flex gap-1 flex-wrap items-center" data-id="${r.id}">
+                <select class="form-control" name="dept" style="width:auto;">
+                  <option value="">Keep current dept</option>
+                  ${depts.map(d => `<option value="${d.id}">${SMX_UTILS.esc(d.name)}</option>`).join('')}
+                </select>
+                <input type="text" class="form-control" name="notes" style="flex:1; min-width:200px;" placeholder="Admin review notes / decision…" required>
+                <button type="submit" class="btn btn-success btn-sm">Approve &amp; Resolve</button>
+              </form>` : `<div class="text-xs text-green">Resolved note: ${SMX_UTILS.esc(r.resolution_notes || '')}</div>`}
+          </div>
+        `).join('');
+
+        document.querySelectorAll('.rev-form').forEach(form => form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const rid = form.dataset.id;
+          const deptVal = form.elements.dept.value;
+          try {
+            await SMX_API.post(`/api/admin/ai-review/${rid}/resolve`, {
+              status: 'resolved',
+              department_id: deptVal ? parseInt(deptVal, 10) : null,
+              resolution_notes: form.elements.notes.value.trim(),
+            });
+            SMX_UTILS.toast('Review item resolved.', 'success');
+            load();
+          } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+        }));
+      }
+      document.getElementById('q-status').addEventListener('change', load);
+      load();
+    })();
+  </script>
+</body>
+</html>

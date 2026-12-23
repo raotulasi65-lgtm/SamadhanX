@@ -1,0 +1,105 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Officer Management — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header"><div><h1>Officer Management</h1></div></div>
+      <div class="card mb-3">
+        <h3>Add New Regional Officer</h3>
+        <form id="add-form" class="mt-2">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Full Name</label><input id="o-name" class="form-control" required></div>
+            <div class="form-group"><label class="form-label">Email</label><input type="email" id="o-email" class="form-control" required></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Employee Code</label><input id="o-code" class="form-control" placeholder="OFF-009" required></div>
+            <div class="form-group"><label class="form-label">Designation</label><input id="o-desig" class="form-control" value="Regional Grievance Officer" required></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Department</label><select id="o-dept" class="form-control" required></select></div>
+            <div class="form-group"><label class="form-label">Region</label><select id="o-reg" class="form-control" required></select></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Initial Password</label><input type="password" id="o-pw" class="form-control" minlength="8" required></div>
+            <div class="form-group"><label class="form-label">Mobile</label><input id="o-mob" class="form-control"></div>
+          </div>
+          <button type="submit" class="btn btn-saffron btn-sm">Create Officer Account</button>
+        </form>
+      </div>
+      <div class="card"><div id="box" class="table-wrap"><span class="spinner"></span></div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/officers');
+      SMX_LAYOUT.renderPublicFooter();
+
+      const [depts, regs] = await Promise.all([SMX_API.get('/api/admin/departments'), SMX_API.get('/api/admin/regions')]);
+      document.getElementById('o-dept').innerHTML = depts.map(d => `<option value="${d.id}">${SMX_UTILS.esc(d.name)}</option>`).join('');
+      document.getElementById('o-reg').innerHTML = regs.map(r => `<option value="${r.id}">${SMX_UTILS.esc(r.name)}</option>`).join('');
+
+      async function load() {
+        const rows = await SMX_API.get('/api/admin/officers');
+        document.getElementById('box').innerHTML = `<table class="data-table">
+          <thead><tr><th>Officer</th><th>ID</th><th>District</th><th>Department</th><th>Total / Resolved</th><th>Pending / Delayed</th><th>Avg Time</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            ${rows.map(o => `<tr>
+              <td><div class="fw-600">${SMX_UTILS.esc(o.full_name)}</div><div class="text-xs text-muted">${SMX_UTILS.esc(o.profile?.designation || '')}</div></td>
+              <td class="font-mono text-xs">${SMX_UTILS.esc(o.profile?.employee_code || '—')}</td>
+              <td class="text-small">${SMX_UTILS.esc(o.district_name || o.profile?.region_name || '—')}</td>
+              <td class="text-small">${SMX_UTILS.esc(o.profile?.department_name || '—')}</td>
+              <td class="text-small">${o.assigned_count} / <span class="text-green fw-600">${o.resolved_count}</span></td>
+              <td class="text-small">${o.pending_count ?? 0} / <span class="${o.delayed_count ? 'text-danger fw-600' : ''}">${o.delayed_count ?? 0}</span></td>
+              <td class="text-xs">${o.avg_resolution_hours !== null && o.avg_resolution_hours !== undefined ? `${o.avg_resolution_hours}h` : '—'}</td>
+              <td>${o.is_active ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-danger">Inactive</span>'}</td>
+              <td><button type="button" class="btn btn-outline btn-sm" data-id="${o.id}" data-act="${!o.is_active}">${o.is_active ? 'Deactivate' : 'Activate'}</button></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+        document.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', async () => {
+          await SMX_API.patch(`/api/admin/users/${b.dataset.id}/status`, { is_active: b.dataset.act === 'true' });
+          SMX_UTILS.toast('Officer status updated.', 'success');
+          load();
+        }));
+      }
+
+      document.getElementById('add-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await SMX_API.post('/api/admin/officers', {
+            full_name: document.getElementById('o-name').value.trim(),
+            email: document.getElementById('o-email').value.trim(),
+            employee_code: document.getElementById('o-code').value.trim(),
+            designation: document.getElementById('o-desig').value.trim(),
+            department_id: parseInt(document.getElementById('o-dept').value, 10),
+            region_id: parseInt(document.getElementById('o-reg').value, 10),
+            password: document.getElementById('o-pw').value,
+            mobile: document.getElementById('o-mob').value.trim() || null,
+          });
+          e.target.reset();
+          SMX_UTILS.toast('Officer created.', 'success');
+          load();
+        } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+      });
+      load();
+    })();
+  </script>
+</body>
+</html>

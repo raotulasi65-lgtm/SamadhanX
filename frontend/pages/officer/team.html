@@ -1,0 +1,100 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Department Team — SAMADHANX Officer</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div>
+          <h1>Department Team Management</h1>
+          
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <h3>Add Department Member</h3>
+        <form id="emp-form" class="mt-2">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Employee Name *</label><input id="e-name" class="form-control" required></div>
+            <div class="form-group"><label class="form-label">Employee ID *</label><input id="e-code" class="form-control" placeholder="EMP-RD-10" required></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Designation *</label><input id="e-desig" class="form-control" value="Field Engineer" required></div>
+            <div class="form-group"><label class="form-label">Mobile</label><input id="e-mob" class="form-control"></div>
+          </div>
+          <div class="form-group"><label class="form-label">Email</label><input type="email" id="e-email" class="form-control"></div>
+          <button type="submit" class="btn btn-saffron btn-sm">Add Employee</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Department Members</h3>
+        <div id="team-box" class="table-wrap mt-2"><span class="spinner"></span></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['officer']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/officer/team');
+      SMX_LAYOUT.renderPublicFooter();
+
+      async function load() {
+        const rows = await SMX_API.get('/api/officer/team');
+        const box = document.getElementById('team-box');
+        if (!rows.length) {
+          box.innerHTML = '<div class="empty-state">No employees in your department yet. Add your first team member above.</div>';
+          return;
+        }
+        box.innerHTML = `<table class="data-table">
+          <thead><tr><th>Employee Name</th><th>Employee ID</th><th>Designation</th><th>Department</th><th>Assigned</th><th>Pending</th><th>Completed</th><th>Availability</th></tr></thead>
+          <tbody>
+            ${rows.map(e => `<tr>
+              <td><div class="fw-600">${SMX_UTILS.esc(e.full_name)}</div><div class="text-xs text-muted">${SMX_UTILS.esc(e.mobile || e.email || '')}</div></td>
+              <td class="font-mono text-xs">${SMX_UTILS.esc(e.employee_code)}</td>
+              <td class="text-small">${SMX_UTILS.esc(e.designation)}</td>
+              <td class="text-small">${SMX_UTILS.esc(e.department_name)}</td>
+              <td class="fw-600">${e.assigned_workload}</td>
+              <td><span class="badge badge-info">${e.active_tasks}</span></td>
+              <td><span class="badge badge-green">${e.completed_tasks}</span></td>
+              <td>${e.is_available !== false && e.is_active ? '<span class="badge badge-green">Available</span>' : '<span class="badge badge-gray">Unavailable</span>'}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+      }
+
+      document.getElementById('emp-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await SMX_API.post('/api/officer/team', {
+            full_name: document.getElementById('e-name').value.trim(),
+            employee_code: document.getElementById('e-code').value.trim(),
+            designation: document.getElementById('e-desig').value.trim(),
+            mobile: document.getElementById('e-mob').value.trim() || null,
+            email: document.getElementById('e-email').value.trim() || null,
+          });
+          e.target.reset();
+          SMX_UTILS.toast('Employee added to department team.', 'success');
+          load();
+        } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
+      });
+      load();
+    })();
+  </script>
+</body>
+</html>

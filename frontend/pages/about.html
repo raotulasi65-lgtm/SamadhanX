@@ -1,0 +1,79 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>About Us — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="breadcrumbs"><div class="container"><a href="/" data-i18n="nav_home">Home</a> / <span data-i18n="nav_about">About Us</span></div></div>
+
+  <main id="main-content" class="section">
+    <div class="container">
+      <h1 class="section-title" data-i18n="about_title">About SAMADHANX</h1>
+      <p class="text-secondary mb-3" data-i18n="about_subtitle">Every Voice. A Better Resolution.</p>
+
+      <div class="grid-2 mb-3">
+        <div class="card">
+          <h3 data-i18n="about_problem_t">The Problem We Address</h3>
+          <p class="text-secondary" data-i18n="about_problem_d">
+            Conventional grievance portals often place the burden on citizens to translate complaints into formal English,
+            guess the right government department, locate the right officer, and file duplicate tickets whenever an issue is closed without being fixed.
+          </p>
+        </div>
+        <div class="card">
+          <h3 data-i18n="about_mission_t">Our Mission</h3>
+          <p class="text-secondary" data-i18n="about_mission_d">
+            SAMADHANX shifts the burden from the citizen to a smart, multilingual public grievance platform. Citizens simply describe what went wrong in their preferred language. The platform forwards it to the right department while keeping citizens in full control of final resolution verification.
+          </p>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <h3 data-i18n="cap_title">Key Platform Capabilities</h3>
+        <div class="grid-3 mt-2">
+          <div><h4 data-i18n="cap_1_t">Multilingual Understanding</h4><p class="text-small text-secondary" data-i18n="cap_1_d">Native support for 8 Indian languages and mixed-language text while preserving original wording.</p></div>
+          <div><h4 data-i18n="cap_2_t">Automatic Department Forwarding</h4><p class="text-small text-secondary" data-i18n="cap_2_d">Citizens do not need to guess the department. Complaints are directed automatically.</p></div>
+          <div><h4 data-i18n="cap_3_t">Community Issue Grouping</h4><p class="text-small text-secondary" data-i18n="cap_3_d">Similar local complaints are grouped for faster action without deleting individual IDs.</p></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 data-i18n="about_depts_t">Government Departments</h3>
+        <div id="about-depts" class="mt-2"><span class="spinner"></span></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    SMX_LAYOUT.renderPublicHeader('/about');
+    SMX_LAYOUT.renderPublicFooter();
+    SMX_I18N.applyTranslations();
+    (async () => {
+      try {
+        const depts = await SMX_API.get('/api/public/departments');
+        document.getElementById('about-depts').innerHTML = `
+          <div class="grid-3">
+            ${depts.map(d => `
+              <div style="border:1px solid var(--border-light); padding:0.85rem; border-radius:4px;">
+                <div class="fw-700 text-navy">${SMX_UTILS.esc(d.name)}</div>
+                <div class="text-xs text-muted mb-1">SLA: ${d.sla_days} days</div>
+                <div class="text-small text-secondary">${SMX_UTILS.esc(d.description || '')}</div>
+              </div>
+            `).join('')}
+          </div>`;
+      } catch {
+        document.getElementById('about-depts').innerHTML = '<div class="text-muted">—</div>';
+      }
+    })();
+  </script>
+</body>
+</html>

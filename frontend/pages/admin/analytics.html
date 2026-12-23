@@ -1,0 +1,85 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Platform Analytics — SAMADHANX Admin</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><h1>Platform Analytics &amp; Insights</h1></div>
+        <button type="button" class="btn btn-primary btn-sm" id="csv-btn">Export CSV Report</button>
+      </div>
+
+      <div class="grid-2 mb-3">
+        <div class="card"><h3>Complaints by Category</h3><div class="chart-box mt-1"><canvas id="ch-cat"></canvas></div></div>
+        <div class="card"><h3>Complaints by Language</h3><div class="chart-box mt-1"><canvas id="ch-lang"></canvas></div></div>
+      </div>
+      <div class="grid-2 mb-3">
+        <div class="card"><h3>Complaints by Priority</h3><div class="chart-box mt-1"><canvas id="ch-pri"></canvas></div></div>
+        <div class="card"><h3>Complaints by Status</h3><div class="chart-box mt-1"><canvas id="ch-stat"></canvas></div></div>
+      </div>
+      <div class="card mb-3">
+        <div class="card-header"><h3>Verified Location Map (Leaflet / OpenStreetMap)</h3><span class="text-xs text-muted" id="map-note">Loading…</span></div>
+        <div id="adm-map" class="map-box"></div>
+      </div>
+      <div class="card">
+        <h3>Regional Performance Comparison</h3>
+        <div id="reg-perf" class="table-wrap mt-2"></div>
+      </div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['admin']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/admin/analytics');
+      SMX_LAYOUT.renderPublicFooter();
+      document.getElementById('csv-btn').addEventListener('click', () => SMX_API.downloadFile('/api/analytics/export-csv', 'samadhanx_complaints_report.csv'));
+
+      const a = await SMX_API.get('/api/analytics/admin');
+      const ck = Object.keys(a.by_category || {}); SMX_UTILS.makeBarChart('ch-cat', ck, ck.map(k => a.by_category[k]), '#0b2545');
+      const lk = Object.keys(a.by_language || {}); SMX_UTILS.makeDoughnutChart('ch-lang', lk, lk.map(k => a.by_language[k]));
+      const pk = Object.keys(a.by_priority || {}); SMX_UTILS.makeDoughnutChart('ch-pri', pk, pk.map(k => a.by_priority[k]));
+      const sk = Object.keys(a.by_status || {}); SMX_UTILS.makeBarChart('ch-stat', sk, sk.map(k => a.by_status[k]), '#138808');
+
+      document.getElementById('reg-perf').innerHTML = `<table class="data-table">
+        <thead><tr><th>Region</th><th>Total</th><th>Verified Resolved</th><th>Overdue</th><th>Resolution Rate</th></tr></thead>
+        <tbody>${a.region_performance.map(r => `<tr><td class="fw-600">${SMX_UTILS.esc(r.region)}</td><td>${r.total}</td><td class="text-green">${r.resolved}</td><td class="${r.overdue ? 'text-danger fw-600' : ''}">${r.overdue}</td><td>${r.resolution_rate}%</td></tr>`).join('')}</tbody>
+      </table>`;
+
+      try {
+        const m = await SMX_API.get('/api/analytics/map');
+        document.getElementById('map-note').textContent = `${m.verified_points.length} verified pins plotted; ${m.unmapped_count} complaints without coordinates (never fabricated).`;
+        const map = L.map('adm-map').setView([17.44, 78.42], 11);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors' }).addTo(map);
+        if (m.verified_points.length) {
+          const bounds = [];
+          m.verified_points.forEach(p => {
+            bounds.push([p.latitude, p.longitude]);
+            L.marker([p.latitude, p.longitude]).addTo(map).bindPopup(`<strong>${SMX_UTILS.esc(p.complaint_code)}</strong><br>${SMX_UTILS.esc(p.category)} — ${SMX_UTILS.esc(p.region)}<br>${SMX_UTILS.esc(p.status)}`);
+          });
+          map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+        }
+      } catch {
+        document.getElementById('map-note').textContent = 'Map tiles unavailable offline.';
+      }
+    })();
+  </script>
+</body>
+</html>

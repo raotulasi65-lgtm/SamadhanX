@@ -1,0 +1,72 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notifications — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="dashboard-shell">
+    <aside id="smx-sidebar"></aside>
+    <main class="dashboard-main" id="main-content">
+      <div class="page-header">
+        <div><h1>Notifications</h1></div>
+        <button type="button" class="btn btn-outline btn-sm" id="mark-all-btn">Mark All as Read</button>
+      </div>
+      <div class="card" id="notif-list"><div class="empty-state"><span class="spinner"></span></div></div>
+    </main>
+  </div>
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    (async () => {
+      const user = await SMX_API.requireAuth(['citizen']);
+      if (!user) return;
+      await SMX_LAYOUT.renderDashboardShell(user, '/citizen/notifications');
+      SMX_LAYOUT.renderPublicFooter();
+
+      async function load() {
+        const res = await SMX_API.get('/api/notifications?limit=100');
+        const box = document.getElementById('notif-list');
+        if (!res.items.length) {
+          box.innerHTML = '<div class="empty-state">No notifications yet.</div>';
+          return;
+        }
+        box.innerHTML = res.items.map(n => `
+          <div class="flex justify-between items-center gap-2" style="padding:0.8rem 0; border-bottom:1px solid var(--border-light); ${!n.is_read ? 'background:#fffaf2; padding-left:0.6rem; padding-right:0.6rem;' : ''}">
+            <div>
+              <div class="fw-600 text-small">${!n.is_read ? '<span class="badge badge-saffron">Unread</span> ' : ''}${SMX_UTILS.esc(n.title)}</div>
+              <div class="text-small text-secondary">${SMX_UTILS.esc(n.message)}</div>
+              <div class="text-xs text-muted mt-1">${SMX_UTILS.formatDate(n.created_at)}</div>
+            </div>
+            <div class="flex gap-1">
+              ${n.link_url ? `<a href="${SMX_UTILS.esc(n.link_url)}" class="btn btn-outline btn-sm">Open</a>` : ''}
+              ${!n.is_read ? `<button type="button" class="btn btn-primary btn-sm" data-read="${n.id}">Read</button>` : ''}
+            </div>
+          </div>
+        `).join('');
+        box.querySelectorAll('[data-read]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            await SMX_API.post(`/api/notifications/${btn.dataset.read}/read`, {});
+            load();
+          });
+        });
+      }
+
+      document.getElementById('mark-all-btn').addEventListener('click', async () => {
+        await SMX_API.post('/api/notifications/read-all', {});
+        SMX_UTILS.toast('All notifications marked read.', 'success');
+        load();
+      });
+      load();
+    })();
+  </script>
+</body>
+</html>

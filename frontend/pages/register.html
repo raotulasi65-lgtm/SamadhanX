@@ -1,0 +1,168 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Citizen Registration — SAMADHANX</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+</head>
+<body>
+  <div id="smx-header"></div>
+  <div class="breadcrumbs"><div class="container"><a href="/">Home</a> / Register</div></div>
+
+  <main id="main-content" class="section">
+    <div class="container" style="max-width:680px;">
+      <div class="card">
+        <h1 class="section-title">Citizen Registration</h1>
+        <p class="text-small text-secondary mb-2">Create a free account to submit grievances in your language and track verified resolutions.</p>
+
+        <div id="reg-error" class="alert alert-danger hidden" role="alert"></div>
+
+        <form id="reg-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="full_name">Full Name <span class="req">*</span></label>
+              <input type="text" id="full_name" class="form-control" required minlength="2" maxlength="150">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="email">Email Address <span class="req">*</span></label>
+              <input type="email" id="email" class="form-control" required>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="mobile">Mobile Number</label>
+              <input type="tel" id="mobile" class="form-control" placeholder="e.g. 9876543210">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="preferred_language">Preferred Language</label>
+              <select id="preferred_language" class="form-control">
+                <option value="en">English</option>
+                <option value="te">Telugu (తెలుగు)</option>
+                <option value="hi">Hindi (हिन्दी)</option>
+                <option value="ta">Tamil (தமிழ்)</option>
+                <option value="kn">Kannada (ಕನ್ನಡ)</option>
+                <option value="ml">Malayalam (മലയാളം)</option>
+                <option value="mr">Marathi (मराठी)</option>
+                <option value="bn">Bengali (বাংলা)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="region_id">Primary Region <span class="req">*</span></label>
+              <select id="region_id" class="form-control" required>
+                <option value="">Loading regions…</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="pincode">Pincode</label>
+              <input type="text" id="pincode" class="form-control" maxlength="12">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="ward_number">Ward / Sector</label>
+              <input type="text" id="ward_number" class="form-control" maxlength="50">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="address">Street / Area Address</label>
+              <input type="text" id="address" class="form-control" maxlength="300">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="password">Password <span class="req">*</span></label>
+              <input type="password" id="password" class="form-control" required minlength="8" autocomplete="new-password">
+              <div class="form-help">Minimum 8 characters.</div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="confirm_password">Confirm Password <span class="req">*</span></label>
+              <input type="password" id="confirm_password" class="form-control" required minlength="8" autocomplete="new-password">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label style="display:flex; gap:0.55rem; align-items:flex-start; font-size:0.86rem; cursor:pointer;">
+              <input type="checkbox" id="consent" required style="margin-top:0.2rem;">
+              <span>
+                <strong>Privacy Notice:</strong> I agree that my submitted complaints are stored securely and personal contact details are never displayed publicly.
+              </span>
+            </label>
+          </div>
+
+          <button type="submit" class="btn btn-saffron" style="width:100%;" id="reg-btn">Register Account</button>
+        </form>
+
+        <p class="text-small text-secondary mt-2" style="text-align:center;">
+          Already have an account? <a href="/login"><strong>Sign In</strong></a>
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <div id="smx-footer"></div>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/layout.js"></script>
+  <script>
+    SMX_LAYOUT.renderPublicHeader('/register');
+    SMX_LAYOUT.renderPublicFooter();
+
+    (async () => {
+      try {
+        const regions = await SMX_API.get('/api/public/regions');
+        const sel = document.getElementById('region_id');
+        sel.innerHTML = '<option value="">Select your region</option>' +
+          regions.map(r => `<option value="${r.id}">${SMX_UTILS.esc(r.name)} (${SMX_UTILS.esc(r.district || r.zone || '')})</option>`).join('');
+      } catch {
+        document.getElementById('region_id').innerHTML = '<option value="">Unable to load regions</option>';
+      }
+    })();
+
+    document.getElementById('reg-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('reg-error');
+      const btn = document.getElementById('reg-btn');
+      errBox.classList.add('hidden');
+      const pw = document.getElementById('password').value;
+      const cpw = document.getElementById('confirm_password').value;
+      if (pw !== cpw) {
+        errBox.textContent = 'Passwords do not match.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Creating account…';
+      try {
+        const res = await SMX_API.post('/api/auth/register', {
+          full_name: document.getElementById('full_name').value.trim(),
+          email: document.getElementById('email').value.trim(),
+          mobile: document.getElementById('mobile').value.trim() || null,
+          preferred_language: document.getElementById('preferred_language').value,
+          region_id: document.getElementById('region_id').value ? parseInt(document.getElementById('region_id').value, 10) : null,
+          pincode: document.getElementById('pincode').value.trim() || null,
+          ward_number: document.getElementById('ward_number').value.trim() || null,
+          address: document.getElementById('address').value.trim() || null,
+          password: pw,
+          confirm_password: cpw,
+          consent_accepted: document.getElementById('consent').checked,
+        });
+        SMX_API.setSession(res.access_token, res.user);
+        window.location.href = '/citizen/dashboard';
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = 'Register Account';
+      }
+    });
+  </script>
+</body>
+</html>
