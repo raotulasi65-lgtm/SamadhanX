@@ -50,16 +50,23 @@ def _match_region(db: Session, district_name: Optional[str], state_name: Optiona
 @router.post("/reverse-geocode")
 def reverse_geocode(payload: ReverseGeocodeRequest, db: Session = Depends(get_db)):
     """
-    Reverse geocodes citizen-consented coordinates into locality/village/mandal/district/state.
-    Falls back cleanly to nearest configured region if external geocoder is unreachable.
+    Reverse geocodes citizen-consented coordinates into state/district/mandal/village/address.
+    Privacy & accuracy rules:
+    - Never fabricates missing address fields when reverse geocoding fails or is partial.
+    - Matches DB hierarchy IDs only when real geocoder fields align with configured entries.
+    - Returns explicit status: 'ok', 'partial', or 'failed'.
     """
     lat, lng = payload.latitude, payload.longitude
-    locality = None
-    village = None
-    mandal = None
-    district = None
-    state = None
+    locality = ""
+    village = ""
+    mandal = ""
+    district = ""
+    state = ""
+    address_line = ""
+    pincode = ""
     provider = "nominatim"
+    status_val = "ok"
+    message = ""
 
     try:
         params = urllib.parse.urlencode({
@@ -71,37 +78,118 @@ def reverse_geocode(payload: ReverseGeocodeRequest, db: Session = Depends(get_db
         })
         url = f"https://nominatim.openstreetmap.org/reverse?{params}"
         req = urllib.request.Request(url, headers={"User-Agent": "SAMADHANX-GrievancePortal/2.0"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with urllib.request.urlopen(req, timeout=6) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             addr = data.get("address") or {}
-            village = addr.get("suburb") or addr.get("neighbourhood") or addr.get("village") or addr.get("town") or addr.get("residential")
-            mandal = addr.get("county") or addr.get("city_district") or addr.get("subdistrict") or addr.get("municipality")
-            district = addr.get("state_district") or addr.get("city") or addr.get("district") or mandal
-            state = addr.get("state")
+            village = (
+                addr.get("suburb")
+                or addr.get("neighbourhood")
+                or addr.get("village")
+                or addr.get("town")
+                or addr.get("residential")
+                or addr.get("hamlet")
+                or ""
+            ).strip()
+            mandal = (
+                addr.get("county")
+                or addr.get("city_district")
+                or addr.get("subdistrict")
+                or addr.get("municipality")
+                or ""
+            ).strip()
+            district = (
+                addr.get("state_district")
+                or addr.get("city")
+                or addr.get("district")
+                or ""
+            ).strip()
+            state = (addr.get("state") or "").strip()
+            pincode = (addr.get("postcode") or "").strip()
+            road_parts = [
+                (addr.get("house_number") or "").strip(),
+                (addr.get("road") or "").strip(),
+                village,
+            ]
+            address_line = ", ".join([p for p in road_parts if p])
             parts = [p for p in [village, mandal, district] if p]
-            locality = ", ".join(dict.fromkeys(parts)) if parts else data.get("display_name", "")[:120]
+            locality = ", ".join(dict.fromkeys(parts)) if parts else ""
+            if not any([state, district, mandal, village]):
+                status_val = "failed"
+                provider = "unavailable"
+                message = "We could not determine your address from GPS coordinates. Please select your location manually."
+            elif not (state and district):
+                status_val = "partial"
+                message = "Only partial address details were detected. Please review and complete any missing fields manually."
     except Exception:
-        provider = "region_fallback"
+        provider = "unavailable"
+        status_val = "failed"
+        message = "Reverse geocoding is currently unavailable. Please enter or select your location manually."
 
-    matched_region = _match_region(db, district, state, lat, lng)
-    if not locality and matched_region:
-        locality = matched_region.district or matched_region.name
-        district = district or matched_region.district
-        state = state or matched_region.state
-    if not locality:
-        locality = f"Area ({lat:.4f}, {lng:.4f})"
+    matched_region = None
+    matched_district = None
+    matched_mandal = None
+    matched_village = None
+
+    if status_val in ("ok", "partial"):
+        if district:
+            dist_q = db.query(District).filter(District.is_active == True)
+            if state:
+                dist_q = dist_q.filter(District.state.ilike(state))
+            for d in dist_q.all():
+                dn = d.name.strip().lower()
+                dt = district.lower()
+                if dn == dt or dn in dt or dt in dn:
+                    matched_district = d
+                    break
+            if not matched_district:
+                for d in db.query(District).filter(District.is_active == True).all():
+                    dn = d.name.strip().lower()
+                    dt = district.lower()
+                    if dn == dt or dn in dt or dt in dn:
+                        matched_district = d
+                        break
+
+        if matched_district:
+            if matched_district.region_id:
+                matched_region = db.query(Region).filter(
+                    Region.id == matched_district.region_id, Region.is_active == True
+                ).first()
+            if mandal:
+                for m in db.query(Mandal).filter(
+                    Mandal.district_id == matched_district.id, Mandal.is_active == True
+                ).all():
+                    mn = m.name.strip().lower()
+                    mt = mandal.lower()
+                    if mn == mt or mn in mt or mt in mn:
+                        matched_mandal = m
+                        break
+            if matched_mandal and village:
+                for v in db.query(Village).filter(
+                    Village.mandal_id == matched_mandal.id, Village.is_active == True
+                ).all():
+                    vn = v.name.strip().lower()
+                    vt = village.lower()
+                    if vn == vt or vn in vt or vt in vn:
+                        matched_village = v
+                        break
 
     return {
-        "latitude": round(lat, 6),
-        "longitude": round(lng, 6),
-        "locality": locality,
-        "village_name": village or locality,
-        "mandal_name": mandal or "",
-        "district_name": district or (matched_region.district if matched_region else ""),
-        "state_name": state or (matched_region.state if matched_region else "Andhra Pradesh"),
+        "status": status_val,
+        "provider": provider,
+        "message": message,
+        "state_name": state or None,
+        "district_name": district or None,
+        "mandal_name": mandal or None,
+        "village_name": village or None,
+        "locality": locality or None,
+        "address": address_line or None,
+        "pincode": pincode or None,
+        "matched_district_id": matched_district.id if matched_district else None,
+        "matched_mandal_id": matched_mandal.id if matched_mandal else None,
+        "matched_village_id": matched_village.id if matched_village else None,
         "region_id": matched_region.id if matched_region else None,
         "region_name": matched_region.name if matched_region else None,
-        "provider": provider,
+        "partial": status_val == "partial",
     }
 
 

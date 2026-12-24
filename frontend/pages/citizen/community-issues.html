@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
-<body>
+<body data-portal="citizen">
   <div id="smx-header"></div>
   <div class="dashboard-shell">
     <aside id="smx-sidebar"></aside>
@@ -16,31 +16,33 @@
       <div class="page-header">
         <div>
           <h1 data-i18n="community_issues">Community Issues</h1>
-          
         </div>
-        <a href="/citizen/submit" class="btn btn-saffron">+ Report an Issue</a>
+        <a href="/citizen/submit" class="btn btn-saffron" data-i18n="btn_report_issue">+ Report an Issue</a>
       </div>
 
-      <div id="issues-box"><div class="card empty-state"><span class="spinner"></span> Loading community issues…</div></div>
+      <div id="issues-box"><div class="card empty-state"><span class="spinner"></span> <span data-i18n="loading_community">Loading community issues…</span></div></div>
     </main>
   </div>
   <div id="smx-footer"></div>
   <script src="/static/js/api.js"></script>
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/i18n_citizen_pack.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
     (async () => {
       const user = await SMX_API.requireAuth(['citizen']);
       if (!user) return;
+      const tr = (k, fb, vars) => SMX_I18N.t(k, fb, vars);
       await SMX_LAYOUT.renderDashboardShell(user, '/citizen/community-issues');
       SMX_LAYOUT.renderPublicFooter();
+      SMX_I18N.applyTranslations();
 
       const box = document.getElementById('issues-box');
       try {
         const items = await SMX_API.get('/api/complaints/community-issues');
         if (!items.length) {
-          box.innerHTML = '<div class="card empty-state">No grouped community issues reported yet. If you face a local problem, submit a complaint and we will link related reports automatically.</div>';
+          box.innerHTML = `<div class="card empty-state">${SMX_UTILS.esc(tr('empty_community', 'No grouped community issues reported yet.'))}</div>`;
           return;
         }
         box.innerHTML = `<div class="grid-2">${items.map(it => `
@@ -52,10 +54,10 @@
             <h3 style="margin-bottom:0.35rem;">${SMX_UTILS.esc(it.title)}</h3>
             <p class="text-xs text-secondary">${SMX_UTILS.esc(it.summary || '')}</p>
             <div class="grid-2 text-small mt-2" style="background:var(--navy-50); padding:0.7rem; border-radius:6px;">
-              <div><div class="text-xs text-muted">Affected Locality</div><strong>${SMX_UTILS.esc(it.locality)}</strong></div>
-              <div><div class="text-xs text-muted">Department</div><strong>${SMX_UTILS.esc(it.department_name)}</strong></div>
-              <div><div class="text-xs text-muted">Citizens Affected</div><strong class="text-navy">${it.affected_citizens} reports</strong></div>
-              <div><div class="text-xs text-muted">Status</div>${SMX_UTILS.statusBadge(it.status)}</div>
+              <div><div class="text-xs text-muted">${SMX_UTILS.esc(tr('lbl_affected_locality', 'Affected Locality'))}</div><strong>${SMX_UTILS.esc(it.locality)}</strong></div>
+              <div><div class="text-xs text-muted">${SMX_UTILS.esc(tr('col_dept', 'Department'))}</div><strong>${SMX_UTILS.esc(it.department_name)}</strong></div>
+              <div><div class="text-xs text-muted">${SMX_UTILS.esc(tr('lbl_citizens_affected', 'Citizens Affected'))}</div><strong class="text-navy">${SMX_UTILS.esc(tr('lbl_reports_count', `${it.affected_citizens} reports`, { n: it.affected_citizens }))}</strong></div>
+              <div><div class="text-xs text-muted">${SMX_UTILS.esc(tr('lbl_status', 'Status'))}</div>${SMX_UTILS.statusBadge(it.status)}</div>
             </div>
           </div>`).join('')}</div>`;
       } catch (err) {

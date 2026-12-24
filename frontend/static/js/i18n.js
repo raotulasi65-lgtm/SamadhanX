@@ -684,11 +684,29 @@ const SMX_I18N = (() => {
     }),
   });
 
+  function isEnglishOnlyPortal() {
+    const p = document.body && document.body.dataset && document.body.dataset.portal;
+    return p === 'officer' || p === 'admin' || p === 'employee';
+  }
+
+  function mergePack(pack) {
+    if (!pack || typeof pack !== 'object') return;
+    Object.entries(pack).forEach(([lang, entries]) => {
+      if (!DICT[lang]) DICT[lang] = Object.assign({}, DICT.en);
+      Object.assign(DICT[lang], entries);
+    });
+  }
+
+  if (typeof window !== 'undefined' && window.__SMX_CITIZEN_I18N_PACK) {
+    mergePack(window.__SMX_CITIZEN_I18N_PACK);
+  }
+
   function getLang() {
+    if (isEnglishOnlyPortal()) return 'en';
     const saved = localStorage.getItem(LANG_KEY);
     if (saved && DICT[saved]) return saved;
     const user = typeof SMX_API !== 'undefined' ? SMX_API.getUser() : null;
-    if (user && user.preferred_language && DICT[user.preferred_language]) {
+    if (user && user.role === 'citizen' && user.preferred_language && DICT[user.preferred_language]) {
       return user.preferred_language;
     }
     return 'en';
@@ -704,6 +722,7 @@ const SMX_I18N = (() => {
   }
 
   function statusLabel(raw) {
+    if (isEnglishOnlyPortal()) return raw || 'New';
     const map = {
       'New': 'status_new', 'Submitted': 'tl_submitted', 'Under AI Analysis': 'tl_submitted', 'Under Review': 'pending',
       'Pending': 'pending', 'Awaiting Admin Review': 'pending', 'Awaiting Additional Information': 'pending',
@@ -719,6 +738,7 @@ const SMX_I18N = (() => {
       'Resolution Submitted': 'status_resolved_simple',
       'Awaiting Citizen Verification': 'status_awaiting_citizen',
       'Waiting for Your Confirmation': 'status_awaiting_citizen',
+      'Waiting for Citizen Approval': 'status_awaiting_citizen',
       'Citizen-Verified Resolved': 'status_verified_done',
       'Citizen Verification Completed': 'status_verified_done',
       'Reopened': 'status_reopened_simple',
@@ -729,11 +749,16 @@ const SMX_I18N = (() => {
   }
 
   function priorityLabel(raw) {
+    if (isEnglishOnlyPortal()) return raw || 'Medium';
     const map = { Low: 'pri_low', Medium: 'pri_medium', High: 'pri_high', Urgent: 'pri_urgent' };
     return map[raw] ? t(map[raw], raw) : (raw || t('pri_medium', 'Medium'));
   }
 
   function applyTranslations() {
+    if (isEnglishOnlyPortal()) {
+      document.documentElement.lang = 'en';
+      return;
+    }
     const lang = getLang();
     document.documentElement.lang = lang;
     document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -746,28 +771,42 @@ const SMX_I18N = (() => {
       const val = t(k);
       if (val && val !== k) el.setAttribute('placeholder', val);
     });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      const k = el.getAttribute('data-i18n-title');
+      const val = t(k);
+      if (val && val !== k) el.setAttribute('title', val);
+    });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+      const k = el.getAttribute('data-i18n-aria-label');
+      const val = t(k);
+      if (val && val !== k) el.setAttribute('aria-label', val);
+    });
   }
 
   async function setLang(code, reload = false) {
-    if (!DICT[code]) return;
+    if (!DICT[code] || isEnglishOnlyPortal()) return;
     localStorage.setItem(LANG_KEY, code);
     applyTranslations();
     document.dispatchEvent(new CustomEvent('smx:langchange', { detail: { lang: code } }));
     if (typeof SMX_API !== 'undefined' && SMX_API.getToken()) {
-      try {
-        const updated = await SMX_API.put('/api/auth/profile', { preferred_language: code });
-        SMX_API.setSession(SMX_API.getToken(), updated);
-      } catch {}
+      const curUser = SMX_API.getUser();
+      if (!curUser || curUser.role === 'citizen') {
+        try {
+          const updated = await SMX_API.put('/api/auth/profile', { preferred_language: code });
+          SMX_API.setSession(SMX_API.getToken(), updated);
+        } catch {}
+      }
     }
     if (reload) window.location.reload();
   }
 
   function selectorHtml(id = 'smx-lang-select') {
+    if (isEnglishOnlyPortal()) return '';
     const cur = getLang();
     return `<select id="${id}" aria-label="Select Language" style="background:#0b2545;color:#fff;border:1px solid rgba(255,255,255,0.32);border-radius:4px;padding:0.16rem 0.4rem;font-size:0.75rem;cursor:pointer;">
       ${LANGUAGES.map(l => `<option value="${l.code}" ${l.code === cur ? 'selected' : ''}>${l.native}</option>`).join('')}
     </select>`;
   }
 
-  return { LANGUAGES, getLang, setLang, t, statusLabel, priorityLabel, applyTranslations, selectorHtml };
+  return { LANGUAGES, getLang, setLang, t, statusLabel, priorityLabel, applyTranslations, selectorHtml, mergePack, isEnglishOnlyPortal };
 })();

@@ -1,12 +1,13 @@
 from datetime import datetime
 from typing import Any, List, Optional
 from pydantic import BaseModel, Field, field_validator
+from backend.validators import validate_email_address, validate_indian_mobile, validate_person_name
 
 
 # --- Auth & User Schemas ---
 
 class RegisterRequest(BaseModel):
-    full_name: str = Field(..., min_length=2, max_length=150)
+    full_name: str = Field(..., min_length=1, max_length=150)
     email: str = Field(..., min_length=5, max_length=255)
     mobile: Optional[str] = Field(default=None, max_length=20)
     password: str = Field(..., min_length=8, max_length=128)
@@ -22,24 +23,20 @@ class RegisterRequest(BaseModel):
     preferred_language: str = Field(default="en", max_length=20)
     consent_accepted: bool = Field(...)
 
+    @field_validator("full_name")
+    @classmethod
+    def check_full_name(cls, v: str) -> str:
+        return validate_person_name(v)
+
     @field_validator("mobile")
     @classmethod
     def validate_mobile(cls, v: Optional[str]) -> Optional[str]:
-        if v is None or not v.strip():
-            return None
-        cleaned = v.strip()
-        digits = "".join(ch for ch in cleaned if ch.isdigit())
-        if len(digits) < 7 or len(digits) > 15:
-            raise ValueError("Please enter a valid mobile number (7 to 15 digits).")
-        return cleaned
+        return validate_indian_mobile(v, allow_none=False)
 
     @field_validator("email")
     @classmethod
     def validate_email(cls, v: str) -> str:
-        v = v.strip().lower()
-        if "@" not in v or "." not in v.split("@")[-1]:
-            raise ValueError("Please enter a valid email address.")
-        return v
+        return validate_email_address(v, allow_none=False)
 
     @field_validator("confirm_password")
     @classmethod
@@ -62,7 +59,7 @@ class LoginRequest(BaseModel):
 
 
 class ProfileUpdateRequest(BaseModel):
-    full_name: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    full_name: Optional[str] = Field(default=None, max_length=150)
     mobile: Optional[str] = Field(default=None, max_length=20)
     preferred_language: Optional[str] = Field(default=None, max_length=20)
     region_id: Optional[int] = None
@@ -75,6 +72,16 @@ class ProfileUpdateRequest(BaseModel):
     pincode: Optional[str] = Field(default=None, max_length=12)
     designation: Optional[str] = Field(default=None, max_length=120)
     is_available: Optional[bool] = None
+
+    @field_validator("full_name")
+    @classmethod
+    def check_profile_full_name(cls, v: Optional[str]) -> Optional[str]:
+        return validate_person_name(v, allow_none=True)
+
+    @field_validator("mobile")
+    @classmethod
+    def check_profile_mobile(cls, v: Optional[str]) -> Optional[str]:
+        return validate_indian_mobile(v, allow_none=True)
 
 
 class PasswordChangeRequest(BaseModel):
@@ -271,7 +278,7 @@ class CategoryUpdateRequest(BaseModel):
 
 
 class OfficerCreateRequest(BaseModel):
-    full_name: str = Field(..., min_length=2, max_length=150)
+    full_name: str = Field(..., min_length=1, max_length=150)
     email: str = Field(..., min_length=5, max_length=255)
     mobile: Optional[str] = None
     password: str = Field(..., min_length=8, max_length=128)
@@ -281,9 +288,24 @@ class OfficerCreateRequest(BaseModel):
     region_id: int
     max_active_complaints: int = Field(default=50, ge=1, le=500)
 
+    @field_validator("full_name")
+    @classmethod
+    def check_officer_full_name(cls, v: str) -> str:
+        return validate_person_name(v)
+
+    @field_validator("email")
+    @classmethod
+    def check_officer_email(cls, v: str) -> str:
+        return validate_email_address(v, allow_none=False)
+
+    @field_validator("mobile")
+    @classmethod
+    def check_officer_mobile(cls, v: Optional[str]) -> Optional[str]:
+        return validate_indian_mobile(v, allow_none=True)
+
 
 class OfficerUpdateRequest(BaseModel):
-    full_name: Optional[str] = None
+    full_name: Optional[str] = Field(default=None, max_length=150)
     mobile: Optional[str] = None
     designation: Optional[str] = None
     department_id: Optional[int] = None
@@ -291,6 +313,16 @@ class OfficerUpdateRequest(BaseModel):
     is_available: Optional[bool] = None
     is_active: Optional[bool] = None
     max_active_complaints: Optional[int] = Field(default=None, ge=1, le=500)
+
+    @field_validator("full_name")
+    @classmethod
+    def check_officer_update_name(cls, v: Optional[str]) -> Optional[str]:
+        return validate_person_name(v, allow_none=True)
+
+    @field_validator("mobile")
+    @classmethod
+    def check_officer_update_mobile(cls, v: Optional[str]) -> Optional[str]:
+        return validate_indian_mobile(v, allow_none=True)
 
 
 class UserStatusUpdateRequest(BaseModel):
@@ -317,7 +349,7 @@ class SettingsUpdateRequest(BaseModel):
 # --- Department Employee & Officer Workflow Schemas ---
 
 class EmployeeCreateRequest(BaseModel):
-    full_name: str = Field(..., min_length=2, max_length=150)
+    full_name: str = Field(..., min_length=1, max_length=150)
     employee_code: str = Field(..., min_length=2, max_length=50)
     designation: str = Field(default="Field Engineer", max_length=120)
     email: Optional[str] = None
@@ -326,9 +358,24 @@ class EmployeeCreateRequest(BaseModel):
     region_id: Optional[int] = None
     district_id: Optional[int] = None
 
+    @field_validator("full_name")
+    @classmethod
+    def check_emp_full_name(cls, v: str) -> str:
+        return validate_person_name(v)
+
+    @field_validator("email")
+    @classmethod
+    def check_emp_email(cls, v: Optional[str]) -> Optional[str]:
+        return validate_email_address(v, allow_none=True)
+
+    @field_validator("mobile")
+    @classmethod
+    def check_emp_mobile(cls, v: Optional[str]) -> Optional[str]:
+        return validate_indian_mobile(v, allow_none=True)
+
 
 class EmployeeUpdateRequest(BaseModel):
-    full_name: Optional[str] = None
+    full_name: Optional[str] = Field(default=None, max_length=150)
     designation: Optional[str] = None
     email: Optional[str] = None
     mobile: Optional[str] = None
@@ -336,6 +383,21 @@ class EmployeeUpdateRequest(BaseModel):
     region_id: Optional[int] = None
     is_available: Optional[bool] = None
     is_active: Optional[bool] = None
+
+    @field_validator("full_name")
+    @classmethod
+    def check_emp_update_name(cls, v: Optional[str]) -> Optional[str]:
+        return validate_person_name(v, allow_none=True)
+
+    @field_validator("email")
+    @classmethod
+    def check_emp_update_email(cls, v: Optional[str]) -> Optional[str]:
+        return validate_email_address(v, allow_none=True)
+
+    @field_validator("mobile")
+    @classmethod
+    def check_emp_update_mobile(cls, v: Optional[str]) -> Optional[str]:
+        return validate_indian_mobile(v, allow_none=True)
 
 
 class AssignEmployeeRequest(BaseModel):

@@ -75,6 +75,10 @@ COLUMN_ADDITIONS = [
     ("resolution_records", "approved_at", "DATETIME"),
     ("resolution_records", "review_reason", "TEXT"),
     ("resolution_records", "submitted_by_employee_name", "VARCHAR(150)"),
+    # safe demo / security flags
+    ("users", "is_demo", "BOOLEAN DEFAULT 0"),
+    ("users", "must_change_password", "BOOLEAN DEFAULT 0"),
+    ("complaints", "is_demo", "BOOLEAN DEFAULT 0"),
 ]
 
 # Clean official names (remove "(Demo)" suffixes from existing rows idempotently)

@@ -3,6 +3,26 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 from backend.models import Complaint, DepartmentTransfer, DuplicateMatch, User, utcnow
 
+# Mutually exclusive status buckets used by Admin Department Performance Overview
+# and the /api/complaints?status_group=... filter so counts always match lists 1-to-1.
+DEPT_STATUS_GROUPS: Dict[str, List[str]] = {
+    "newly_submitted": ["Submitted", "Under AI Analysis", "Awaiting Admin Review", "New"],
+    "assigned": ["Assigned", "Transferred"],
+    "in_progress": ["In Progress", "Pending", "Awaiting Additional Information", "Escalated", "Delayed"],
+    "awaiting_officer_approval": ["Awaiting Officer Approval"],
+    "awaiting_citizen_confirmation": ["Awaiting Citizen Verification", "Resolution Submitted"],
+    "citizen_verified": ["Citizen-Verified Resolved"],
+    "reopened": ["Reopened"],
+    "rejected": ["Rejected"],
+}
+
+
+def get_status_group(status: str) -> str:
+    for group_key, statuses in DEPT_STATUS_GROUPS.items():
+        if status in statuses:
+            return group_key
+    return "in_progress"
+
 
 def citizen_status_label(status: str, is_overdue: bool = False) -> str:
     if is_overdue and status not in ("Citizen-Verified Resolved", "Awaiting Citizen Verification", "Rejected"):
@@ -54,6 +74,8 @@ def serialize_user(user: User) -> Dict[str, Any]:
         "is_active": user.is_active,
         "preferred_language": user.preferred_language,
         "consent_accepted": user.consent_accepted,
+        "is_demo": bool(getattr(user, "is_demo", False)),
+        "must_change_password": bool(getattr(user, "must_change_password", False)),
         "created_at": user.created_at.isoformat() if user.created_at else None,
         "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
     }
@@ -230,6 +252,7 @@ def serialize_complaint_summary(c: Complaint, include_citizen: bool = False, inc
         "reopen_count": c.reopen_count,
         "is_overdue": c.is_overdue,
         "is_delayed": c.is_overdue,
+        "is_demo": bool(getattr(c, "is_demo", False)),
         "pending_days": compute_pending_days(c),
         "overdue_days": compute_overdue_days(c),
         "delay_reason": c.delay_reason,

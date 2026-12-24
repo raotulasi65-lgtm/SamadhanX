@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
-<body>
+<body data-portal="admin">
   <div id="smx-header"></div>
   <div class="dashboard-shell">
     <aside id="smx-sidebar"></aside>
@@ -22,14 +22,27 @@
           <input type="text" id="f-search" class="form-control" placeholder="Search ID, text…">
           <select id="f-dept" class="form-control"><option value="">All Departments</option></select>
           <select id="f-reg" class="form-control"><option value="">All Regions</option></select>
+          <select id="f-group" class="form-control">
+            <option value="">All Status Groups</option>
+            <option value="newly_submitted">Newly Submitted</option>
+            <option value="assigned">Assigned Complaints</option>
+            <option value="in_progress">Work in Progress</option>
+            <option value="awaiting_officer_approval">Waiting for Officer Approval</option>
+            <option value="awaiting_citizen_confirmation">Waiting for Citizen Confirmation</option>
+            <option value="citizen_verified">Citizen Verification Completed</option>
+            <option value="reopened">Reopened Complaints</option>
+          </select>
           <select id="f-status" class="form-control">
-            <option value="">All Statuses</option>
-            <option>Awaiting Admin Review</option><option>Assigned</option><option>In Progress</option>
+            <option value="">Exact Status (Any)</option>
+            <option>Submitted</option><option>Awaiting Admin Review</option><option>Assigned</option>
+            <option>In Progress</option><option>Awaiting Officer Approval</option>
             <option>Awaiting Additional Information</option><option>Awaiting Citizen Verification</option>
             <option>Citizen-Verified Resolved</option><option>Reopened</option><option>Escalated</option>
           </select>
           <button type="button" class="btn btn-primary btn-sm" id="f-go">Filter</button>
+          <button type="button" class="btn btn-outline btn-sm" id="f-reset">Clear</button>
         </div>
+        <div id="filter-meta" class="text-xs text-muted mb-1"></div>
         <div id="list-box" class="table-wrap"><div class="empty-state"><span class="spinner"></span></div></div>
       </div>
     </main>
@@ -50,6 +63,18 @@
       document.getElementById('f-dept').innerHTML += depts.map(d => `<option value="${d.id}">${SMX_UTILS.esc(d.name)}</option>`).join('');
       document.getElementById('f-reg').innerHTML += regs.map(r => `<option value="${r.id}">${SMX_UTILS.esc(r.name)}</option>`).join('');
 
+      // Pre-populate filters from URL query parameters (e.g. clicking Department Performance Overview card/stat)
+      const qDept = SMX_UTILS.getQueryParam('department_id');
+      const qReg = SMX_UTILS.getQueryParam('region_id');
+      const qGroup = SMX_UTILS.getQueryParam('status_group');
+      const qStatus = SMX_UTILS.getQueryParam('status');
+      const qSearch = SMX_UTILS.getQueryParam('search');
+      if (qDept) document.getElementById('f-dept').value = qDept;
+      if (qReg) document.getElementById('f-reg').value = qReg;
+      if (qGroup) document.getElementById('f-group').value = qGroup;
+      if (qStatus) document.getElementById('f-status').value = qStatus;
+      if (qSearch) document.getElementById('f-search').value = qSearch;
+
       document.getElementById('csv-btn').addEventListener('click', () => SMX_API.downloadFile('/api/analytics/export-csv', 'samadhanx_complaints_report.csv'));
 
       async function load() {
@@ -57,20 +82,23 @@
         const s = document.getElementById('f-search').value.trim();
         const d = document.getElementById('f-dept').value;
         const r = document.getElementById('f-reg').value;
+        const g = document.getElementById('f-group').value;
         const st = document.getElementById('f-status').value;
         if (s) p.set('search', s);
         if (d) p.set('department_id', d);
         if (r) p.set('region_id', r);
-        if (st) p.set('status', st);
-        const data = await SMX_API.get(`/api/complaints?limit=200&${p.toString()}`);
+        if (g) p.set('status_group', g);
+        else if (st) p.set('status', st);
+        const data = await SMX_API.get(`/api/complaints?limit=500&${p.toString()}`);
+        document.getElementById('filter-meta').textContent = `Showing ${data.items.length} of ${data.total} matching complaint(s).`;
         const box = document.getElementById('list-box');
         if (!data.items.length) { box.innerHTML = '<div class="empty-state">No complaints found.</div>'; return; }
         box.innerHTML = `<table class="data-table">
-          <thead><tr><th>ID</th><th>Citizen</th><th>Summary &amp; AI</th><th>Dept / Region</th><th>Priority</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>ID</th><th>Citizen</th><th>Summary</th><th>Dept / Region</th><th>Priority</th><th>Status</th><th></th></tr></thead>
           <tbody>
             ${data.items.map(c => `
               <tr>
-                <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}${c.is_overdue ? '<br><span class="badge badge-danger">Overdue</span>' : ''}</td>
+                <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}${c.is_demo ? ' <span class="badge badge-gray">Demo</span>' : ''}${c.is_overdue ? '<br><span class="badge badge-danger">Overdue</span>' : ''}</td>
                 <td class="text-xs">${SMX_UTILS.esc(c.citizen_name || '—')}</td>
                 <td><div class="text-small">${SMX_UTILS.esc(c.summary)}</div><div class="text-xs text-muted">${SMX_UTILS.esc(c.detected_language || '')} • ${c.ai_confidence !== null && c.ai_confidence !== undefined ? `${(c.ai_confidence*100).toFixed(0)}%` : '—'}</div></td>
                 <td class="text-xs"><strong>${SMX_UTILS.esc(c.department_name)}</strong><br>${SMX_UTILS.esc(c.region_name || '')}</td>
@@ -83,6 +111,15 @@
         </table>`;
       }
       document.getElementById('f-go').addEventListener('click', load);
+      document.getElementById('f-reset').addEventListener('click', () => {
+        document.getElementById('f-search').value = '';
+        document.getElementById('f-dept').value = '';
+        document.getElementById('f-reg').value = '';
+        document.getElementById('f-group').value = '';
+        document.getElementById('f-status').value = '';
+        history.replaceState(null, '', '/admin/complaints');
+        load();
+      });
       load();
     })();
   </script>

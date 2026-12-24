@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -9,6 +10,7 @@ from backend.routers.serializers import serialize_user
 from backend.schemas import LoginRequest, PasswordChangeRequest, ProfileUpdateRequest, RegisterRequest
 from backend.services.audit_service import log_audit
 from backend.services.notification_service import create_notification
+from backend.validators import try_normalize_mobile_for_login
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -78,13 +80,19 @@ def _resolve_citizen_location(
 def register_citizen(payload: RegisterRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     existing_email = db.query(User).filter(User.email == payload.email).first()
     if existing_email:
-        raise HTTPException(status_code=400, detail="An account with this email address already exists.")
+        raise HTTPException(
+            status_code=400,
+            detail="This email address is already registered. Please sign in or use a different email.",
+        )
 
-    clean_mobile = payload.mobile.strip() if payload.mobile and payload.mobile.strip() else None
+    clean_mobile = payload.mobile
     if clean_mobile:
         existing_mobile = db.query(User).filter(User.mobile == clean_mobile).first()
         if existing_mobile:
-            raise HTTPException(status_code=400, detail="An account with this mobile number already exists.")
+            raise HTTPException(
+                status_code=400,
+                detail="This mobile number is already registered. Please sign in or use a different number.",
+            )
 
     loc = _resolve_citizen_location(
         db,
@@ -165,12 +173,13 @@ def register_citizen(payload: RegisterRequest, request: Request, response: Respo
 
 @router.post("/login")
 def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
-    ident = payload.identifier.strip().lower()
-    user = (
-        db.query(User)
-        .filter(or_(User.email == ident, User.mobile == payload.identifier.strip()))
-        .first()
-    )
+    raw_ident = payload.identifier.strip()
+    ident_email = raw_ident.lower()
+    norm_mobile = try_normalize_mobile_for_login(raw_ident)
+    filters = [User.email == ident_email, User.mobile == raw_ident]
+    if norm_mobile:
+        filters.append(User.mobile == norm_mobile)
+    user = db.query(User).filter(or_(*filters)).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -224,7 +233,7 @@ def update_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if payload.full_name:
+    if payload.full_name is not None:
         current_user.full_name = payload.full_name.strip()
     if payload.mobile is not None:
         clean_mobile = payload.mobile.strip() or None
@@ -304,6 +313,8 @@ def change_password(
     if not verify_password(payload.current_password, current_user.password_hash):
         raise HTTPException(status_code=400, detail="Current password is incorrect.")
     current_user.password_hash = hash_password(payload.new_password)
+    if getattr(current_user, "must_change_password", False):
+        current_user.must_change_password = False
     log_audit(
         db,
         action="auth.change_password",

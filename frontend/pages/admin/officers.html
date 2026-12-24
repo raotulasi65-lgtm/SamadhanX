@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
-<body>
+<body data-portal="admin">
   <div id="smx-header"></div>
   <div class="dashboard-shell">
     <aside id="smx-sidebar"></aside>
@@ -18,8 +18,8 @@
         <h3>Add New Regional Officer</h3>
         <form id="add-form" class="mt-2">
           <div class="form-row">
-            <div class="form-group"><label class="form-label">Full Name</label><input id="o-name" class="form-control" required></div>
-            <div class="form-group"><label class="form-label">Email</label><input type="email" id="o-email" class="form-control" required></div>
+            <div class="form-group"><label class="form-label">Full Name</label><input id="o-name" class="form-control" required><div id="o-name-error" class="field-error hidden" role="alert"></div></div>
+            <div class="form-group"><label class="form-label">Email</label><input type="email" id="o-email" class="form-control" required placeholder="name@example.com"><div id="o-email-error" class="field-error hidden" role="alert"></div></div>
           </div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">Employee Code</label><input id="o-code" class="form-control" placeholder="OFF-009" required></div>
@@ -31,7 +31,7 @@
           </div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">Initial Password</label><input type="password" id="o-pw" class="form-control" minlength="8" required></div>
-            <div class="form-group"><label class="form-label">Mobile</label><input id="o-mob" class="form-control"></div>
+            <div class="form-group"><label class="form-label">Mobile</label><input type="tel" id="o-mob" class="form-control" maxlength="16" placeholder="e.g. 9876543210 or +91 9876543210"><div id="o-mob-error" class="field-error hidden" role="alert"></div></div>
           </div>
           <button type="submit" class="btn btn-saffron btn-sm">Create Officer Account</button>
         </form>
@@ -80,18 +80,28 @@
         }));
       }
 
+      const offNameVal = SMX_UTILS.attachNameValidation('o-name', { errorId: 'o-name-error', required: true });
+      const offEmailVal = SMX_UTILS.attachEmailValidation('o-email', { errorId: 'o-email-error', required: true });
+      const offMobVal = SMX_UTILS.attachMobileValidation('o-mob', { errorId: 'o-mob-error', required: false });
+
       document.getElementById('add-form').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const nc = offNameVal.validate();
+        const ec = offEmailVal.validate();
+        const mc = offMobVal.validate();
+        if (!nc.ok) { document.getElementById('o-name').focus(); return; }
+        if (!ec.ok) { document.getElementById('o-email').focus(); return; }
+        if (!mc.ok) { document.getElementById('o-mob').focus(); return; }
         try {
           await SMX_API.post('/api/admin/officers', {
-            full_name: document.getElementById('o-name').value.trim(),
-            email: document.getElementById('o-email').value.trim(),
+            full_name: nc.value,
+            email: ec.value,
             employee_code: document.getElementById('o-code').value.trim(),
             designation: document.getElementById('o-desig').value.trim(),
             department_id: parseInt(document.getElementById('o-dept').value, 10),
             region_id: parseInt(document.getElementById('o-reg').value, 10),
             password: document.getElementById('o-pw').value,
-            mobile: document.getElementById('o-mob').value.trim() || null,
+            mobile: mc.value || null,
           });
           e.target.reset();
           SMX_UTILS.toast('Officer created.', 'success');

@@ -35,21 +35,28 @@ const SMX_LAYOUT = (() => {
     document.head.appendChild(s);
   }
 
+  function _isEnglishOnly() {
+    const p = document.body && document.body.dataset && document.body.dataset.portal;
+    return p === 'officer' || p === 'admin' || p === 'employee';
+  }
+
   function _tr(key, fallback) {
+    if (_isEnglishOnly()) return fallback;
     return (typeof SMX_I18N !== 'undefined') ? SMX_I18N.t(key, fallback) : fallback;
   }
 
   function renderPublicHeader(activePath = '/', showPrimaryNav = true) {
     const user = SMX_API.getUser();
+    const engOnly = _isEnglishOnly();
     const dashUrl = user
       ? (user.role === 'admin' ? '/admin/dashboard' : user.role === 'officer' ? '/officer/dashboard' : '/citizen/dashboard')
       : null;
 
     const actionsHtml = user
-      ? `<a href="${dashUrl}" class="btn btn-primary btn-sm" data-i18n="btn_dashboard">${_tr('btn_dashboard', 'My Dashboard')}</a>
-         <button type="button" class="btn btn-outline btn-sm" id="smx-header-logout" data-i18n="btn_logout">${_tr('btn_logout', 'Sign Out')}</button>`
-      : `<a href="/login" class="btn btn-outline btn-sm" data-i18n="btn_login">${_tr('btn_login', 'Login')}</a>
-         <a href="/register" class="btn btn-saffron btn-sm" data-i18n="btn_register">${_tr('btn_register', 'Register')}</a>`;
+      ? `<a href="${dashUrl}" class="btn btn-primary btn-sm" ${engOnly ? '' : 'data-i18n="btn_dashboard"'}>${_tr('btn_dashboard', 'My Dashboard')}</a>
+         <button type="button" class="btn btn-outline btn-sm" id="smx-header-logout" ${engOnly ? '' : 'data-i18n="btn_logout"'}>${_tr('btn_logout', 'Sign Out')}</button>`
+      : `<a href="/login" class="btn btn-outline btn-sm" ${engOnly ? '' : 'data-i18n="btn_login"'}>${_tr('btn_login', 'Login')}</a>
+         <a href="/register" class="btn btn-saffron btn-sm" ${engOnly ? '' : 'data-i18n="btn_register"'}>${_tr('btn_register', 'Register')}</a>`;
 
     const navItems = [
       ['/', _tr('nav_home', 'Home'), 'nav_home'],
@@ -59,46 +66,47 @@ const SMX_LAYOUT = (() => {
       ['/contact', _tr('nav_help', 'Help and Support'), 'nav_help'],
     ];
 
-    const langSelectHtml = (typeof SMX_I18N !== 'undefined')
+    const langSelectHtml = engOnly ? '' : ((typeof SMX_I18N !== 'undefined')
       ? SMX_I18N.selectorHtml('smx-nav-lang')
       : `<select id="smx-nav-lang" aria-label="Select Language" style="background:#0b2545;color:#fff;border:1px solid rgba(255,255,255,0.32);border-radius:4px;padding:0.16rem 0.4rem;font-size:0.75rem;cursor:pointer;">
           <option value="en">English</option><option value="te">తెలుగు</option><option value="hi">हिन्दी</option>
           <option value="ta">தமிழ்</option><option value="kn">ಕನ್ನಡ</option><option value="ml">മലയാളം</option>
           <option value="mr">मराठी</option><option value="bn">বাংলা</option>
-        </select>`;
+        </select>`);
 
     const header = document.getElementById('smx-header');
     if (!header) return;
 
     const mobileAuthNav = user
-      ? `<li class="mobile-only-nav"><a href="${dashUrl}" data-i18n="btn_dashboard">${_tr('btn_dashboard', 'My Dashboard')}</a></li>`
-      : `<li class="mobile-only-nav"><a href="/login" data-i18n="btn_login" class="${activePath === '/login' ? 'active' : ''}">${_tr('btn_login', 'Login')}</a></li>
-         <li class="mobile-only-nav"><a href="/register" data-i18n="btn_register" class="${activePath === '/register' ? 'active' : ''}">${_tr('btn_register', 'Register')}</a></li>`;
+      ? `<li class="mobile-only-nav"><a href="${dashUrl}" ${engOnly ? '' : 'data-i18n="btn_dashboard"'}>${_tr('btn_dashboard', 'My Dashboard')}</a></li>`
+      : `<li class="mobile-only-nav"><a href="/login" ${engOnly ? '' : 'data-i18n="btn_login"'} class="${activePath === '/login' ? 'active' : ''}">${_tr('btn_login', 'Login')}</a></li>
+         <li class="mobile-only-nav"><a href="/register" ${engOnly ? '' : 'data-i18n="btn_register"'} class="${activePath === '/register' ? 'active' : ''}">${_tr('btn_register', 'Register')}</a></li>`;
 
     const primaryNavHtml = showPrimaryNav ? `
         <nav class="primary-nav" aria-label="Main navigation">
           <div class="container">
             <button type="button" class="mobile-menu-btn" id="smx-mobile-menu" aria-expanded="false">☰ Menu</button>
             <ul class="nav-links" id="smx-nav-links">
-              ${navItems.map(([href, label, key]) => `<li><a href="${href}" data-i18n="${key}" class="${activePath === href ? 'active' : ''}">${label}</a></li>`).join('')}
+              ${navItems.map(([href, label, key]) => `<li><a href="${href}" ${engOnly ? '' : `data-i18n="${key}"`} class="${activePath === href ? 'active' : ''}">${label}</a></li>`).join('')}
               ${mobileAuthNav}
             </ul>
           </div>
         </nav>` : '';
 
+    const langControlHtml = engOnly ? '' : `<label for="smx-nav-lang" style="font-size:0.74rem;" data-i18n="lang_label">${_tr('lang_label', 'Language:')}</label>${langSelectHtml}`;
+
     header.innerHTML = `
-      <a href="#main-content" class="skip-link">Skip to main content</a>
+      <a href="#main-content" class="skip-link" ${engOnly ? '' : 'data-i18n="skip_link"'}>${_tr('skip_link', 'Skip to main content')}</a>
       <div class="tricolour-stripe" aria-hidden="true"></div>
       <div class="utility-bar">
         <div class="container">
           <div class="flex items-center gap-1 flex-wrap">
-            <span class="demo-pill" data-i18n="utility_badge">${_tr('utility_badge', 'CITIZEN GRIEVANCE PORTAL')}</span>
-            <span data-i18n="utility_text">${_tr('utility_text', 'SAMADHANX — Integrated Public Grievance Management')}</span>
+            <span class="demo-pill" ${engOnly ? '' : 'data-i18n="utility_badge"'}>${_tr('utility_badge', 'CITIZEN GRIEVANCE PORTAL')}</span>
+            <span ${engOnly ? '' : 'data-i18n="utility_text"'}>${_tr('utility_text', 'SAMADHANX — Integrated Public Grievance Management')}</span>
           </div>
           <div class="utility-controls" aria-label="Language and accessibility controls">
-            <label for="smx-nav-lang" style="font-size:0.74rem;" data-i18n="lang_label">${_tr('lang_label', 'Language:')}</label>
-            ${langSelectHtml}
-            <span style="margin-left:0.35rem;" data-i18n="text_label">${_tr('text_label', 'Text:')}</span>
+            ${langControlHtml}
+            <span style="margin-left:0.35rem;" ${engOnly ? '' : 'data-i18n="text_label"'}>${_tr('text_label', 'Text:')}</span>
             <button type="button" class="font-btn" data-fs="13" aria-label="Decrease text size">A-</button>
             <button type="button" class="font-btn" data-fs="15" aria-label="Default text size">A</button>
             <button type="button" class="font-btn" data-fs="17" aria-label="Increase text size">A+</button>
@@ -111,7 +119,7 @@ const SMX_LAYOUT = (() => {
             ${EMBLEM_SVG}
             <div>
               <div class="brand-title">SAMADHANX</div>
-              <div class="brand-tagline" data-i18n="brand_tagline">${_tr('brand_tagline', 'Citizen Grievance Redressal Portal')}</div>
+              <div class="brand-tagline" ${engOnly ? '' : 'data-i18n="brand_tagline"'}>${_tr('brand_tagline', 'Citizen Grievance Redressal Portal')}</div>
             </div>
           </a>
           <div class="header-actions">${actionsHtml}</div>
@@ -148,38 +156,40 @@ const SMX_LAYOUT = (() => {
   function renderPublicFooter() {
     const footer = document.getElementById('smx-footer');
     if (!footer) return;
+    const engOnly = _isEnglishOnly();
+    const di = (k) => engOnly ? '' : `data-i18n="${k}"`;
     footer.innerHTML = `
       <footer class="site-footer">
         <div class="container">
           <div class="footer-grid">
             <div>
               <h4>SAMADHANX</h4>
-              <p>Citizen Grievance Redressal Portal</p>
-              <p class="text-xs" style="color:#9cb0c9;">Integrated platform connecting citizens, department officers, and state administration.</p>
+              <p ${di('brand_tagline')}>${_tr('brand_tagline', 'Citizen Grievance Redressal Portal')}</p>
+              <p class="text-xs" style="color:#9cb0c9;" ${di('footer_desc')}>${_tr('footer_desc', 'Integrated platform connecting citizens, department officers, and state administration.')}</p>
             </div>
             <div>
-              <h4>Citizen Services</h4>
+              <h4 ${di('footer_services')}>${_tr('footer_services', 'Citizen Services')}</h4>
               <ul>
-                <li><a href="/citizen/submit">Submit a Complaint</a></li>
-                <li><a href="/track">Track Complaint</a></li>
-                <li><a href="/contact">Help and Support</a></li>
+                <li><a href="/citizen/submit" ${di('nav_submit')}>${_tr('nav_submit', 'Submit a Complaint')}</a></li>
+                <li><a href="/track" ${di('nav_track')}>${_tr('nav_track', 'Track Complaint')}</a></li>
+                <li><a href="/contact" ${di('nav_help')}>${_tr('nav_help', 'Help and Support')}</a></li>
               </ul>
             </div>
             <div>
-              <h4>Portal Access</h4>
+              <h4 ${di('footer_access')}>${_tr('footer_access', 'Portal Access')}</h4>
               <ul>
-                <li><a href="/login">Login</a></li>
-                <li><a href="/register">Citizen Registration</a></li>
+                <li><a href="/login" ${di('btn_login')}>${_tr('btn_login', 'Login')}</a></li>
+                <li><a href="/register" ${di('btn_register')}>${_tr('btn_register', 'Citizen Registration')}</a></li>
               </ul>
             </div>
             <div>
-              <h4>Help &amp; Support</h4>
-              <p>Phone: <a href="tel:987654321" style="color:#fff;"><strong>987654321</strong></a><br>Email: <a href="mailto:SamadhanX@gmail.com" style="color:#fff;"><strong>SamadhanX@gmail.com</strong></a><br>Hours: Mon–Sat, 9:00 AM – 6:00 PM</p>
+              <h4 ${di('footer_help')}>${_tr('footer_help', 'Help & Support')}</h4>
+              <p><span ${di('footer_phone_label')}>${_tr('footer_phone_label', 'Phone:')}</span> <a href="tel:987654321" style="color:#fff;"><strong>987654321</strong></a><br><span ${di('footer_email_label')}>${_tr('footer_email_label', 'Email:')}</span> <a href="mailto:SamadhanX@gmail.com" style="color:#fff;"><strong>SamadhanX@gmail.com</strong></a><br><span ${di('footer_hours')}>${_tr('footer_hours', 'Hours: Mon–Sat, 9:00 AM – 6:00 PM')}</span></p>
             </div>
           </div>
           <div class="footer-bottom">
-            <span>© 2026 SAMADHANX Citizen Grievance Redressal Portal.</span>
-            <span>Languages: English • తెలుగు • हिन्दी • தமிழ் • ಕನ್ನಡ • മലയാളം • मराठी • বাংলা</span>
+            <span ${di('footer_copy')}>${_tr('footer_copy', '© 2026 SAMADHANX Citizen Grievance Redressal Portal.')}</span>
+            <span ${di('footer_langs')}>${_tr('footer_langs', 'Languages: English • తెలుగు • हिन्दी • தமிழ் • ಕನ್ನಡ • മലയാളം • मराठी • বাংলা')}</span>
           </div>
         </div>
       </footer>
@@ -194,8 +204,8 @@ const SMX_LAYOUT = (() => {
         { href: '/citizen/submit', label: _tr('raise_complaint', 'Submit Complaint') },
         { href: '/citizen/complaints', label: _tr('my_complaints', 'My Complaints') },
         { href: '/citizen/track', label: _tr('nav_track', 'Track Complaint') },
-        { href: '/citizen/reopen', label: 'Confirm / Reopen' },
-        { section: 'Account & Help' },
+        { href: '/citizen/reopen', label: _tr('confirm_reopen', 'Confirm / Reopen') },
+        { section: _tr('account_help', 'Account & Help') },
         { href: '/citizen/notifications', label: _tr('notifications', 'Notifications'), badgeId: 'sb-notif-badge' },
         { href: '/citizen/profile', label: _tr('profile', 'Profile') },
         { href: '/citizen/help', label: _tr('nav_help', 'Help and Support') },
@@ -203,42 +213,45 @@ const SMX_LAYOUT = (() => {
     }
     if (role === 'officer') {
       return [
-        { section: _tr('officer_section', 'Department Officer') },
-        { href: '/officer/dashboard', label: _tr('dashboard', 'Dashboard') },
-        { href: '/officer/complaints', label: _tr('all_complaints', 'All Complaints') },
-        { href: '/officer/high-priority', label: _tr('high_priority_issues', 'High Priority Issues') },
-        { href: '/officer/verification', label: _tr('citizen_verified', 'Citizen Verification') },
-        { href: '/officer/team', label: _tr('employee_mgmt', 'Employee Management') },
-        { href: '/officer/assign', label: _tr('task_assignments', 'Task Assignments') },
-        { href: '/officer/delayed', label: _tr('delayed_complaints', 'Delayed Complaints') },
-        { href: '/officer/analytics', label: _tr('performance_reports', 'Performance Reports') },
-        { section: _tr('account_help', 'Account') },
-        { href: '/officer/notifications', label: _tr('notifications', 'Notifications'), badgeId: 'sb-notif-badge' },
-        { href: '/officer/profile', label: _tr('profile', 'Profile') },
+        { section: 'Department Officer' },
+        { href: '/officer/dashboard', label: 'Dashboard' },
+        { href: '/officer/complaints', label: 'All Complaints' },
+        { href: '/officer/high-priority', label: 'High Priority Issues' },
+        { href: '/officer/verification', label: 'Citizen Verification' },
+        { href: '/officer/team', label: 'Employee Management' },
+        { href: '/officer/assign', label: 'Task Assignments' },
+        { href: '/officer/delayed', label: 'Delayed Complaints' },
+        { href: '/officer/analytics', label: 'Performance Reports' },
+        { section: 'Account' },
+        { href: '/officer/notifications', label: 'Notifications', badgeId: 'sb-notif-badge' },
+        { href: '/officer/profile', label: 'Profile' },
       ];
     }
     return [
-      { section: _tr('admin_section', 'State Administration') },
-      { href: '/admin/dashboard', label: _tr('dashboard', 'State Overview') },
-      { href: '/admin/complaints', label: _tr('all_complaints', 'All Complaints') },
-      { href: '/admin/departments', label: _tr('admin_departments', 'Departments') },
-      { href: '/admin/officers', label: _tr('admin_officers', 'Officer Management') },
-      { href: '/admin/escalations', label: _tr('delayed_complaints', 'Delayed Complaints') },
-      { href: '/admin/reassignments', label: _tr('admin_reassignments', 'Complaint Reassignments') },
-      { href: '/admin/verification', label: _tr('citizen_verified', 'Citizen Verification') },
-      { href: '/admin/analytics', label: _tr('admin_reports', 'Reports') },
-      { href: '/admin/audit-logs', label: _tr('admin_audit_logs', 'Audit Logs') },
-      { href: '/admin/settings', label: _tr('admin_settings', 'Settings') },
+      { section: 'State Administration' },
+      { href: '/admin/dashboard', label: 'State Overview' },
+      { href: '/admin/complaints', label: 'All Complaints' },
+      { href: '/admin/departments', label: 'Departments' },
+      { href: '/admin/officers', label: 'Officer Management' },
+      { href: '/admin/escalations', label: 'Delayed Complaints' },
+      { href: '/admin/reassignments', label: 'Complaint Reassignments' },
+      { href: '/admin/verification', label: 'Citizen Verification' },
+      { href: '/admin/analytics', label: 'Reports' },
+      { href: '/admin/audit-logs', label: 'Audit Logs' },
+      { href: '/admin/settings', label: 'Settings' },
     ];
   }
 
   async function renderDashboardShell(user, activePath) {
+    // Tag portal so i18n strictly stays English for Officer & Admin dashboards
+    document.body.dataset.portal = user.role || 'citizen';
     // NO duplicate top primary-nav on any dashboard page — sidebar provides navigation!
     renderPublicHeader('', false);
     const sidebarEl = document.getElementById('smx-sidebar');
     if (!sidebarEl) return;
 
-    const roleLabel = user.role === 'admin' ? 'Portal Administrator' : user.role === 'officer' ? 'Regional Officer' : 'Citizen Portal';
+    const engOnly = _isEnglishOnly();
+    const roleLabel = user.role === 'admin' ? 'Portal Administrator' : user.role === 'officer' ? 'Regional Officer' : _tr('role_citizen', 'Citizen Portal');
     const subInfo = user.role === 'officer' && user.profile
       ? `${user.profile.region_name || 'Region'} • ${user.profile.department_name || 'Dept'}`
       : (user.profile && user.profile.region_name) ? user.profile.region_name : user.email;
@@ -260,7 +273,7 @@ const SMX_LAYOUT = (() => {
         }).join('')}
       </ul>
       <div class="sidebar-footer">
-        <button type="button" class="btn btn-outline-light btn-sm" style="width:100%;" id="smx-sb-logout">Sign Out</button>
+        <button type="button" class="btn btn-outline-light btn-sm" style="width:100%;" id="smx-sb-logout" ${engOnly ? '' : 'data-i18n="btn_logout"'}>${SMX_UTILS.esc(_tr('btn_logout', 'Sign Out'))}</button>
       </div>
     `;
 
@@ -274,9 +287,13 @@ const SMX_LAYOUT = (() => {
       btn.id = 'smx-sb-toggle';
       btn.type = 'button';
       btn.className = 'btn btn-outline btn-sm sidebar-toggle-mobile';
-      btn.textContent = '☰ Navigation Menu';
+      btn.textContent = _tr('mobile_menu', '☰ Navigation Menu');
       btn.addEventListener('click', () => sidebarEl.classList.toggle('open'));
       main.prepend(btn);
+    }
+
+    if (!engOnly && typeof SMX_I18N !== 'undefined') {
+      SMX_I18N.applyTranslations();
     }
 
     // Load unread notifications count

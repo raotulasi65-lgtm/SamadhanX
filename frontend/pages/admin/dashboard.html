@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/static/css/dashboard.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 </head>
-<body>
+<body data-portal="admin">
   <div id="smx-header"></div>
   <div class="dashboard-shell">
     <aside id="smx-sidebar"></aside>
@@ -38,8 +38,14 @@
       </div>
 
       <div class="card mb-3">
-        <div class="card-header"><h3>Department Monitoring (5 Core Departments)</h3><a href="/admin/departments" class="btn btn-outline btn-sm">All Departments</a></div>
-        <div id="five-dept-box" class="table-wrap"><span class="spinner"></span></div>
+        <div class="card-header">
+          <div>
+            <h3>Department Performance Overview</h3>
+            <div class="text-xs text-muted">Live mutually exclusive complaint counts across the five core departments. Click a department or any count to filter complaints.</div>
+          </div>
+          <a href="/admin/departments" class="btn btn-outline btn-sm">All Departments</a>
+        </div>
+        <div id="five-dept-box" class="dept-perf-grid"><div class="empty-state"><span class="spinner"></span></div></div>
       </div>
 
       <div class="card mb-3">
@@ -74,23 +80,66 @@
         SMX_API.downloadFile('/api/analytics/export-csv', 'samadhanx_complaints_report.csv').catch(e => SMX_UTILS.toast(e.message, 'error'));
       });
 
+      function renderDeptPerfCards(items) {
+        const clsMap = {
+          WATER: 'dept-water',
+          ELECTRICITY: 'dept-electricity',
+          SANITATION: 'dept-sanitation',
+          ROADS: 'dept-roads',
+          HEALTH: 'dept-health',
+        };
+        if (!items || !items.length) {
+          return '<div class="empty-state">No department data available.</div>';
+        }
+        return items.map(d => {
+          const base = `/admin/complaints?department_id=${d.id}`;
+          const cls = clsMap[d.code] || '';
+          return `
+            <div class="dept-perf-card ${cls}">
+              <a href="${base}" class="dept-perf-head" title="View all ${SMX_UTILS.esc(d.name)} complaints">
+                <div>
+                  <h4 class="dept-perf-title">${SMX_UTILS.esc(d.name)}</h4>
+                  <div class="text-xs text-muted">${d.employee_count} staff member(s)</div>
+                </div>
+                <div style="text-align:right;">
+                  <div class="dept-perf-total">${d.total}</div>
+                  <div class="text-xs text-muted">Total</div>
+                </div>
+              </a>
+              <div class="dept-stat-list">
+                <a href="${base}&status_group=newly_submitted" class="dept-stat-link">
+                  <span>Newly Submitted</span><span class="dept-stat-num">${d.newly_submitted ?? 0}</span>
+                </a>
+                <a href="${base}&status_group=assigned" class="dept-stat-link stat-info">
+                  <span>Assigned</span><span class="dept-stat-num">${d.assigned ?? 0}</span>
+                </a>
+                <a href="${base}&status_group=in_progress" class="dept-stat-link stat-info">
+                  <span>Work in Progress</span><span class="dept-stat-num">${d.in_progress ?? 0}</span>
+                </a>
+                <a href="${base}&status_group=awaiting_officer_approval" class="dept-stat-link stat-amber">
+                  <span>Waiting Officer Approval</span><span class="dept-stat-num">${d.awaiting_officer_approval ?? 0}</span>
+                </a>
+                <a href="${base}&status_group=awaiting_citizen_confirmation" class="dept-stat-link stat-saffron">
+                  <span>Waiting Citizen Confirm</span><span class="dept-stat-num">${d.awaiting_citizen_confirmation ?? 0}</span>
+                </a>
+                <a href="${base}&status_group=citizen_verified" class="dept-stat-link stat-green">
+                  <span>Citizen Verified Done</span><span class="dept-stat-num">${d.citizen_verified ?? 0}</span>
+                </a>
+                <a href="${base}&status_group=reopened" class="dept-stat-link stat-danger" style="grid-column:span 2;">
+                  <span>Reopened Complaints</span><span class="dept-stat-num">${d.reopened ?? 0}</span>
+                </a>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
       try {
         const five = await SMX_API.get('/api/admin/five-departments');
-        document.getElementById('five-dept-box').innerHTML = `<table class="data-table">
-          <thead><tr><th>Department</th><th>Total</th><th>Pending</th><th>High Priority</th><th>Delayed</th><th>Resolved</th><th>Awaiting Verification</th><th>Citizen Verified</th><th>Employees</th></tr></thead>
-          <tbody>${five.map(d => `<tr>
-            <td class="fw-600">${SMX_UTILS.esc(d.name)}</td>
-            <td>${d.total}</td>
-            <td>${d.pending}</td>
-            <td class="${d.high_priority ? 'text-saffron fw-600' : ''}">${d.high_priority}</td>
-            <td class="${d.delayed ? 'text-danger fw-600' : ''}">${d.delayed}</td>
-            <td>${d.resolved}</td>
-            <td>${d.awaiting_verification}</td>
-            <td class="text-green fw-600">${d.citizen_verified}</td>
-            <td>${d.employee_count}</td>
-          </tr>`).join('')}</tbody>
-        </table>`;
-      } catch {}
+        document.getElementById('five-dept-box').innerHTML = renderDeptPerfCards(five);
+      } catch (e) {
+        document.getElementById('five-dept-box').innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(e.message)}</div>`;
+      }
 
       try {
         const issues = await SMX_API.get('/api/admin/statewide-issues');

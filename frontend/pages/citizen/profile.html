@@ -8,71 +8,75 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
-<body>
+<body data-portal="citizen">
   <div id="smx-header"></div>
   <div class="dashboard-shell">
     <aside id="smx-sidebar"></aside>
     <main class="dashboard-main" id="main-content">
-      <div class="page-header"><div><h1>Citizen Profile &amp; Settings</h1></div></div>
+      <div class="page-header"><div><h1 data-i18n="profile_page_title">Citizen Profile &amp; Settings</h1></div></div>
       <div class="grid-2">
         <div class="card">
-          <h3>Personal Details</h3>
-          <form id="profile-form" class="mt-2">
-            <div class="form-group"><label class="form-label">Email</label><input type="email" id="p-email" class="form-control" disabled></div>
-            <div class="form-group"><label class="form-label" for="p-name">Full Name</label><input type="text" id="p-name" class="form-control" required></div>
-            <div class="form-group"><label class="form-label" for="p-mobile">Mobile Number</label><input type="tel" id="p-mobile" class="form-control"></div>
+          <h3 data-i18n="personal_details">Personal Details</h3>
+          <form id="profile-form" class="mt-2" novalidate>
+            <div class="form-group"><label class="form-label" data-i18n="lbl_email">Email</label><input type="email" id="p-email" class="form-control" disabled></div>
             <div class="form-group">
-              <label class="form-label" for="p-lang">Preferred Language</label>
+              <label class="form-label" for="p-name" data-i18n="lbl_full_name">Full Name</label>
+              <input type="text" id="p-name" class="form-control" required maxlength="150">
+              <div id="p-name-error" class="field-error hidden" role="alert"></div>
+            </div>
+            <div class="form-group"><label class="form-label" for="p-mobile" data-i18n="lbl_mobile">Mobile Number</label><input type="tel" id="p-mobile" class="form-control" maxlength="16" placeholder="e.g. 9876543210 or +91 9876543210"><div id="p-mobile-error" class="field-error hidden" role="alert"></div></div>
+            <div class="form-group">
+              <label class="form-label" for="p-lang" data-i18n="lbl_pref_lang">Preferred Language</label>
               <select id="p-lang" class="form-control">
                 <option value="en">English</option>
-                <option value="te">Telugu (తెలుగు)</option>
-                <option value="hi">Hindi (हिन्दी)</option>
-                <option value="ta">Tamil (தமிழ்)</option>
-                <option value="kn">Kannada (ಕನ್ನಡ)</option>
-                <option value="ml">Malayalam (മലയാളം)</option>
-                <option value="mr">Marathi (मराठी)</option>
-                <option value="bn">Bengali (বাংলা)</option>
+                <option value="te">తెలుగు (Telugu)</option>
+                <option value="hi">हिन्दी (Hindi)</option>
+                <option value="ta">தமிழ் (Tamil)</option>
+                <option value="kn">ಕನ್ನಡ (Kannada)</option>
+                <option value="ml">മലയാളം (Malayalam)</option>
+                <option value="mr">मराठी (Marathi)</option>
+                <option value="bn">বাংলা (Bengali)</option>
               </select>
             </div>
             <div class="region-selector-box" style="margin-top:0.5rem;">
               <div class="region-selector-header">
-                <strong style="font-size:0.9rem;">Primary Region</strong>
-                <span id="p-region-badge" class="badge badge-gray">Loading…</span>
+                <strong style="font-size:0.9rem;" data-i18n="lbl_primary_region">Primary Region</strong>
+                <span id="p-region-badge" class="badge badge-gray" data-i18n="loading_text">Loading…</span>
               </div>
               <div id="p-loc-loading" class="region-loading-note hidden"></div>
               <div id="p-loc-error" class="alert alert-danger hidden"></div>
               <div class="form-row">
                 <div class="form-group">
-                  <label class="form-label" for="p-state">State</label>
+                  <label class="form-label" for="p-state" data-i18n="lbl_state">State</label>
                   <select id="p-state" class="form-control"></select>
                 </div>
                 <div class="form-group">
-                  <label class="form-label" for="p-district">District</label>
+                  <label class="form-label" for="p-district" data-i18n="lbl_district">District</label>
                   <select id="p-district" class="form-control" disabled></select>
                 </div>
               </div>
               <div class="form-row">
                 <div class="form-group" style="margin-bottom:0;">
-                  <label class="form-label" for="p-mandal">Mandal / Municipality</label>
+                  <label class="form-label" for="p-mandal" data-i18n="lbl_mandal">Mandal / Municipality</label>
                   <select id="p-mandal" class="form-control" disabled></select>
                 </div>
                 <div class="form-group" style="margin-bottom:0;">
-                  <label class="form-label" for="p-village">Village / Locality</label>
+                  <label class="form-label" for="p-village" data-i18n="lbl_village">Village / Locality</label>
                   <select id="p-village" class="form-control" disabled></select>
                 </div>
               </div>
             </div>
-            <div class="form-group"><label class="form-label" for="p-address">Address</label><input type="text" id="p-address" class="form-control"></div>
-            <button type="submit" class="btn btn-primary">Save Profile</button>
+            <div class="form-group"><label class="form-label" for="p-address" data-i18n="lbl_address">Address</label><input type="text" id="p-address" class="form-control"></div>
+            <button type="submit" class="btn btn-primary" data-i18n="btn_save_profile">Save Profile</button>
           </form>
         </div>
         <div class="card">
-          <h3>Change Password</h3>
+          <h3 data-i18n="change_password">Change Password</h3>
           <form id="pw-form" class="mt-2">
-            <div class="form-group"><label class="form-label" for="pw-cur">Current Password</label><input type="password" id="pw-cur" class="form-control" required></div>
-            <div class="form-group"><label class="form-label" for="pw-new">New Password</label><input type="password" id="pw-new" class="form-control" required minlength="8"></div>
-            <div class="form-group"><label class="form-label" for="pw-conf">Confirm New Password</label><input type="password" id="pw-conf" class="form-control" required minlength="8"></div>
-            <button type="submit" class="btn btn-saffron">Update Password</button>
+            <div class="form-group"><label class="form-label" for="pw-cur" data-i18n="lbl_cur_pw">Current Password</label><input type="password" id="pw-cur" class="form-control" required></div>
+            <div class="form-group"><label class="form-label" for="pw-new" data-i18n="lbl_new_pw">New Password</label><input type="password" id="pw-new" class="form-control" required minlength="8"></div>
+            <div class="form-group"><label class="form-label" for="pw-conf" data-i18n="lbl_conf_pw">Confirm New Password</label><input type="password" id="pw-conf" class="form-control" required minlength="8"></div>
+            <button type="submit" class="btn btn-saffron" data-i18n="btn_update_pw">Update Password</button>
           </form>
         </div>
       </div>
@@ -82,21 +86,27 @@
   <script src="/static/js/api.js"></script>
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/i18n_citizen_pack.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
     (async () => {
       const user = await SMX_API.requireAuth(['citizen']);
       if (!user) return;
+      const tr = (k, fb) => SMX_I18N.t(k, fb);
       await SMX_LAYOUT.renderDashboardShell(user, '/citizen/profile');
       SMX_LAYOUT.renderPublicFooter();
+      SMX_I18N.applyTranslations();
 
       document.getElementById('p-email').value = user.email;
       document.getElementById('p-name').value = user.full_name;
       document.getElementById('p-mobile').value = user.mobile || '';
-      document.getElementById('p-lang').value = user.preferred_language || 'en';
+      document.getElementById('p-lang').value = SMX_I18N.getLang() || user.preferred_language || 'en';
       if (user.profile) {
         document.getElementById('p-address').value = user.profile.address || '';
       }
+
+      const nameVal = SMX_UTILS.attachNameValidation('p-name', { errorId: 'p-name-error', required: true });
+      const mobileVal = SMX_UTILS.attachMobileValidation('p-mobile', { errorId: 'p-mobile-error', required: false });
 
       const locCtrl = SMX_UTILS.initCascadingLocation({
         stateId: 'p-state',
@@ -112,12 +122,23 @@
 
       document.getElementById('profile-form').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const nc = nameVal.validate();
+        const mc = mobileVal.validate();
+        if (!nc.ok) {
+          document.getElementById('p-name').focus();
+          return;
+        }
+        if (!mc.ok) {
+          document.getElementById('p-mobile').focus();
+          return;
+        }
         const loc = locCtrl.getSelection();
+        const chosenLang = document.getElementById('p-lang').value;
         try {
           const updated = await SMX_API.put('/api/auth/profile', {
-            full_name: document.getElementById('p-name').value.trim(),
-            mobile: document.getElementById('p-mobile').value.trim() || null,
-            preferred_language: document.getElementById('p-lang').value,
+            full_name: nc.value,
+            mobile: mc.value || null,
+            preferred_language: chosenLang,
             region_id: loc.region_id,
             state_name: loc.state_name,
             district_id: loc.district_id,
@@ -125,21 +146,27 @@
             village_id: loc.village_id,
             address: document.getElementById('p-address').value.trim() || null,
           });
+          const langChanged = chosenLang !== SMX_I18N.getLang();
+          localStorage.setItem('samadhanx_lang', chosenLang);
           SMX_API.setSession(SMX_API.getToken(), updated);
-          SMX_UTILS.toast('Profile updated.', 'success');
+          SMX_UTILS.toast(tr('toast_profile_updated', 'Profile updated.'), 'success');
+          if (langChanged) window.location.reload();
         } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
       });
 
       document.getElementById('pw-form').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const np = document.getElementById('pw-new').value;
+        const cp = document.getElementById('pw-conf').value;
+        if (np !== cp) return SMX_UTILS.toast(tr('toast_pw_mismatch', 'New passwords do not match.'), 'error');
         try {
           await SMX_API.post('/api/auth/change-password', {
             current_password: document.getElementById('pw-cur').value,
-            new_password: document.getElementById('pw-new').value,
-            confirm_password: document.getElementById('pw-conf').value,
+            new_password: np,
+            confirm_password: cp,
           });
           e.target.reset();
-          SMX_UTILS.toast('Password updated successfully.', 'success');
+          SMX_UTILS.toast(tr('toast_password_updated', 'Password updated successfully.'), 'success');
         } catch (err) { SMX_UTILS.toast(err.message, 'error'); }
       });
     })();

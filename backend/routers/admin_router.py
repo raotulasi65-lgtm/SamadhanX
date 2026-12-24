@@ -124,7 +124,9 @@ def create_officer(
 ):
     email = payload.email.strip().lower()
     if db.query(User).filter(User.email == email).first():
-        raise HTTPException(status_code=400, detail="Email already registered.")
+        raise HTTPException(status_code=400, detail="This email address is already registered. Please use a different email.")
+    if payload.mobile and db.query(User).filter(User.mobile == payload.mobile).first():
+        raise HTTPException(status_code=400, detail="This mobile number is already registered. Please use a different number.")
     if db.query(OfficerProfile).filter(OfficerProfile.employee_code == payload.employee_code.strip()).first():
         raise HTTPException(status_code=400, detail="Employee code already exists.")
     if not db.query(Department).filter(Department.id == payload.department_id).first():
@@ -918,7 +920,9 @@ def admin_department_performance(admin: User = Depends(require_admin), db: Sessi
 
 @router.get("/five-departments")
 def admin_five_departments(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    """Dynamic statewide metrics for the 5 primary departments."""
+    """Dynamic statewide metrics for the 5 primary departments with mutually exclusive status counts."""
+    from backend.routers.serializers import DEPT_STATUS_GROUPS, get_status_group
+
     refresh_overdue_flags(db)
     codes = ["WATER", "ELECTRICITY", "SANITATION", "ROADS", "HEALTH"]
     out = []
@@ -927,23 +931,35 @@ def admin_five_departments(admin: User = Depends(require_admin), db: Session = D
         if not d:
             continue
         comps = db.query(Complaint).filter(Complaint.department_id == d.id).all()
-        verified = [c for c in comps if c.status == "Citizen-Verified Resolved"]
-        awaiting = [c for c in comps if c.status in ("Awaiting Citizen Verification", "Resolution Submitted")]
-        high = [c for c in comps if c.priority in ("High", "Urgent") and c.status not in ("Citizen-Verified Resolved", "Rejected")]
-        delayed = [c for c in comps if c.is_overdue and c.status not in ("Citizen-Verified Resolved", "Rejected")]
-        pending = [c for c in comps if c.status not in ("Citizen-Verified Resolved", "Rejected")]
+        buckets = {k: 0 for k in DEPT_STATUS_GROUPS}
+        for c in comps:
+            buckets[get_status_group(c.status)] += 1
+
+        verified = buckets["citizen_verified"]
+        awaiting = buckets["awaiting_citizen_confirmation"]
+        high = sum(1 for c in comps if c.priority in ("High", "Urgent") and c.status not in ("Citizen-Verified Resolved", "Rejected"))
+        delayed = sum(1 for c in comps if c.is_overdue and c.status not in ("Citizen-Verified Resolved", "Rejected"))
+        pending = sum(1 for c in comps if c.status not in ("Citizen-Verified Resolved", "Rejected"))
         emp_count = db.query(func.count(DepartmentEmployee.id)).filter(DepartmentEmployee.department_id == d.id).scalar() or 0
         out.append({
             "id": d.id,
             "code": d.code,
             "name": d.name,
             "total": len(comps),
-            "pending": len(pending),
-            "high_priority": len(high),
-            "delayed": len(delayed),
-            "resolved": len(verified),
-            "awaiting_verification": len(awaiting),
-            "citizen_verified": len(verified),
+            "newly_submitted": buckets["newly_submitted"],
+            "assigned": buckets["assigned"],
+            "in_progress": buckets["in_progress"],
+            "awaiting_officer_approval": buckets["awaiting_officer_approval"],
+            "awaiting_citizen_confirmation": awaiting,
+            "citizen_verified": verified,
+            "reopened": buckets["reopened"],
+            "rejected": buckets["rejected"],
+            # Backward-compatible fields used by existing pages/tests
+            "pending": pending,
+            "high_priority": high,
+            "delayed": delayed,
+            "resolved": verified,
+            "awaiting_verification": awaiting,
             "employee_count": emp_count,
         })
     return out

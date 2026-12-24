@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
-<body>
+<body data-portal="officer">
   <div id="smx-header"></div>
   <div class="dashboard-shell">
     <aside id="smx-sidebar"></aside>
@@ -19,8 +19,8 @@
           <h3>Assignment Details</h3>
           <div id="off-meta" class="text-small mt-2 mb-3" style="display:grid; gap:0.5rem;"></div>
           <form id="pf-form">
-            <div class="form-group"><label class="form-label" for="p-name">Full Name</label><input type="text" id="p-name" class="form-control" required></div>
-            <div class="form-group"><label class="form-label" for="p-mobile">Mobile</label><input type="tel" id="p-mobile" class="form-control"></div>
+            <div class="form-group"><label class="form-label" for="p-name">Full Name</label><input type="text" id="p-name" class="form-control" required><div id="p-name-error" class="field-error hidden" role="alert"></div></div>
+            <div class="form-group"><label class="form-label" for="p-mobile">Mobile</label><input type="tel" id="p-mobile" class="form-control" maxlength="16" placeholder="e.g. 9876543210 or +91 9876543210"><div id="p-mobile-error" class="field-error hidden" role="alert"></div></div>
             <div class="form-group"><label style="display:flex; gap:0.5rem; align-items:center;"><input type="checkbox" id="p-avail"> Available for automatic assignment</label></div>
             <button type="submit" class="btn btn-primary">Save Changes</button>
           </form>
@@ -60,12 +60,19 @@
       document.getElementById('p-mobile').value = user.mobile || '';
       document.getElementById('p-avail').checked = !!p.is_available;
 
+      const nameVal = SMX_UTILS.attachNameValidation('p-name', { errorId: 'p-name-error', required: true });
+      const mobileVal = SMX_UTILS.attachMobileValidation('p-mobile', { errorId: 'p-mobile-error', required: false });
+
       document.getElementById('pf-form').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const nc = nameVal.validate();
+        const mc = mobileVal.validate();
+        if (!nc.ok) { document.getElementById('p-name').focus(); return; }
+        if (!mc.ok) { document.getElementById('p-mobile').focus(); return; }
         try {
           await SMX_API.put('/api/auth/profile', {
-            full_name: document.getElementById('p-name').value.trim(),
-            mobile: document.getElementById('p-mobile').value.trim() || null,
+            full_name: nc.value,
+            mobile: mc.value || null,
             is_available: document.getElementById('p-avail').checked,
           });
           SMX_UTILS.toast('Officer profile updated.', 'success');

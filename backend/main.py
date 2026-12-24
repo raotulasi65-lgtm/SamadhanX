@@ -1,8 +1,12 @@
+import asyncio
+import logging
+import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.config import BASE_DIR, settings
@@ -20,16 +24,50 @@ from backend.routers import (
 )
 from backend.services.ai_service import ai_engine
 
+logger = logging.getLogger("samadhanx.startup")
+
 FRONTEND_DIR = BASE_DIR / "frontend"
 STATIC_DIR = FRONTEND_DIR / "static"
 PAGES_DIR = FRONTEND_DIR / "pages"
 
+_lifespan_started = False
+_migrations_ready = threading.Event()
+_migrations_error: str | None = None
+
+
+def _run_startup_tasks() -> None:
+    global _migrations_error
+    t0 = time.monotonic()
+    print("[startup] Running database migrations...", flush=True)
+    try:
+        run_migrations()
+        _migrations_error = None
+        print(f"[startup] Database migrations completed in {time.monotonic() - t0:.2f}s", flush=True)
+    except Exception as exc:
+        _migrations_error = f"{type(exc).__name__}: {exc}"
+        logger.exception("Startup migration failed")
+        print(f"[startup] ERROR during migrations: {_migrations_error}", flush=True)
+    finally:
+        _migrations_ready.set()
+
+    if settings.AI_PRELOAD_ON_STARTUP:
+        try:
+            print("[startup] Preloading AI model...", flush=True)
+            ai_engine.preload_model()
+            print("[startup] AI model preloaded.", flush=True)
+        except Exception as exc:
+            print(f"[startup] AI preload skipped: {exc}", flush=True)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    run_migrations()
-    if settings.AI_PRELOAD_ON_STARTUP:
-        ai_engine.preload_model()
+    global _lifespan_started
+    # Start migrations in a background thread so Uvicorn binds 0.0.0.0:$PORT immediately
+    # and never hits Render's startup port-binding timeout on free-tier CPUs.
+    _lifespan_started = True
+    _migrations_ready.clear()
+    t = threading.Thread(target=_run_startup_tasks, name="samadhanx-startup", daemon=True)
+    t.start()
     yield
 
 
@@ -47,6 +85,18 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def wait_for_db_init(request: Request, call_next):
+    if _lifespan_started and request.url.path.startswith("/api/") and not _migrations_ready.is_set():
+        await asyncio.to_thread(_migrations_ready.wait, 60.0)
+    if _lifespan_started and request.url.path.startswith("/api/") and _migrations_error:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Database initialization failed. Check server logs.", "error": _migrations_error},
+        )
+    return await call_next(request)
 
 # Mount API routers
 app.include_router(auth_router.router)
@@ -69,7 +119,13 @@ def _serve(rel_path: str) -> FileResponse:
 
 @app.get("/health", tags=["Health"])
 def health_check():
-    return {"status": "ok", "app": settings.APP_NAME, "ai": ai_engine.get_status()}
+    return {
+        "status": "ok",
+        "app": settings.APP_NAME,
+        "db_ready": _migrations_ready.is_set(),
+        "db_error": _migrations_error,
+        "ai": ai_engine.get_status(),
+    }
 
 
 # --- Public Pages ---
@@ -293,3 +349,12 @@ def page_admin_employees():
 @app.get("/admin/verification", include_in_schema=False)
 def page_admin_verification():
     return _serve("admin/verification.html")
+
+
+if __name__ == "__main__":
+    import os
+    import uvicorn
+
+    port = int(os.environ.get("PORT", str(settings.PORT)))
+    print(f"[startup] Starting uvicorn on 0.0.0.0:{port}", flush=True)
+    uvicorn.run("backend.main:app", host="0.0.0.0", port=port)

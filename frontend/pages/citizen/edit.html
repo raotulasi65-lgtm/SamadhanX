@@ -8,14 +8,14 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
-<body>
+<body data-portal="citizen">
   <div id="smx-header"></div>
   <div class="dashboard-shell">
     <aside id="smx-sidebar"></aside>
     <main class="dashboard-main" id="main-content">
       <div class="page-header">
         <div>
-          <a href="/citizen/complaints" class="text-small">← <span data-i18n="my_complaints">My Complaints</span></a>
+          <a href="/citizen/complaints" class="text-small" data-i18n="back_to_complaints">← Back to My Complaints</a>
           <h1 id="edit-heading" data-i18n="edit_title">Edit Complaint</h1>
         </div>
       </div>
@@ -28,33 +28,33 @@
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="title"><span data-i18n="field_title">Complaint Title</span> <span class="req">*</span></label>
-              <input type="text" id="title" class="form-control" required maxlength="200">
+              <input type="text" id="title" class="form-control" required maxlength="200" data-i18n-placeholder="title_placeholder">
             </div>
             <div class="form-group">
               <label class="form-label" for="declared_language" data-i18n="field_lang">Language</label>
               <select id="declared_language" class="form-control">
-                <option value="auto">Auto-detect</option>
-                <option value="en">English</option><option value="te">Telugu (తెలుగు)</option>
-                <option value="hi">Hindi (हिन्दी)</option><option value="ta">Tamil (தமிழ்)</option>
-                <option value="kn">Kannada (ಕನ್ನಡ)</option><option value="ml">Malayalam (മലയാളം)</option>
-                <option value="mr">Marathi (मराठी)</option><option value="bn">Bengali (বাংলা)</option>
+                <option value="auto" data-i18n="lang_auto_option">Auto-detect</option>
+                <option value="en">English</option><option value="te">తెలుగు (Telugu)</option>
+                <option value="hi">हिन्दी (Hindi)</option><option value="ta">தமிழ் (Tamil)</option>
+                <option value="kn">ಕನ್ನಡ (Kannada)</option><option value="ml">മലയാളം (Malayalam)</option>
+                <option value="mr">मराठी (Marathi)</option><option value="bn">বাংলা (Bengali)</option>
               </select>
             </div>
           </div>
 
           <div class="form-group">
             <label class="form-label" for="description"><span data-i18n="field_desc">Detailed Complaint Description</span> <span class="req">*</span></label>
-            <textarea id="description" class="form-control" required minlength="10" maxlength="5000" style="min-height:140px;"></textarea>
+            <textarea id="description" class="form-control" required minlength="10" maxlength="5000" style="min-height:140px;" data-i18n-placeholder="desc_placeholder"></textarea>
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="village_name" data-i18n="field_locality">Detected / Entered Locality</label>
-              <input type="text" id="village_name" class="form-control" maxlength="200">
+              <input type="text" id="village_name" class="form-control" maxlength="200" data-i18n-placeholder="locality_placeholder">
             </div>
             <div class="form-group">
               <label class="form-label" for="contact_phone" data-i18n="field_phone">Contact Phone</label>
-              <input type="tel" id="contact_phone" class="form-control" maxlength="25">
+              <input type="tel" id="contact_phone" class="form-control" maxlength="25" data-i18n-placeholder="phone_placeholder">
             </div>
           </div>
 
@@ -70,22 +70,23 @@
   <script src="/static/js/api.js"></script>
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/i18n_citizen_pack.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
     (async () => {
       const user = await SMX_API.requireAuth(['citizen']);
       if (!user) return;
+      const tr = (k, fb, vars) => SMX_I18N.t(k, fb, vars);
       await SMX_LAYOUT.renderDashboardShell(user, '/citizen/complaints');
       SMX_LAYOUT.renderPublicFooter();
       SMX_I18N.applyTranslations();
 
       const parts = window.location.pathname.split('/').filter(Boolean);
-      // URL pattern: /citizen/complaints/{id}/edit
       const id = parts.length >= 4 && /^\d+$/.test(parts[2]) ? parseInt(parts[2], 10) : null;
       const errBox = document.getElementById('edit-error');
       const okBox = document.getElementById('edit-success');
       if (!id) {
-        errBox.textContent = 'Invalid complaint ID.';
+        errBox.textContent = tr('invalid_complaint_id', 'Invalid complaint ID.');
         errBox.classList.remove('hidden');
         document.getElementById('edit-card').classList.add('hidden');
         return;
@@ -93,14 +94,14 @@
 
       try {
         const c = await SMX_API.get(`/api/complaints/${id}`);
-        document.getElementById('edit-heading').textContent = `${SMX_I18N.t('edit_title', 'Edit Complaint')} — ${c.complaint_code}`;
+        document.getElementById('edit-heading').textContent = `${tr('edit_title', 'Edit Complaint')} — ${c.complaint_code}`;
         document.getElementById('title').value = c.title || '';
         document.getElementById('description').value = c.original_description || '';
         document.getElementById('declared_language').value = c.declared_language || 'auto';
         document.getElementById('village_name').value = c.village_name || c.location_text || '';
         document.getElementById('contact_phone').value = c.contact_phone || '';
         if (!c.can_edit) {
-          errBox.textContent = SMX_I18N.t('edit_locked', 'This complaint cannot be edited because work has already started.');
+          errBox.textContent = tr('edit_locked', 'This complaint cannot be edited because work has already started.');
           errBox.classList.remove('hidden');
           document.getElementById('edit-card').classList.add('hidden');
         }
@@ -126,9 +127,9 @@
             contact_phone: document.getElementById('contact_phone').value.trim() || null,
           });
           const deptMsg = (updated.department_name && updated.status !== 'Awaiting Admin Review')
-            ? SMX_I18N.t('directed_to', '', { dept: updated.department_name })
-            : SMX_I18N.t('sent_for_verification');
-          okBox.innerHTML = `<strong>✓ ${SMX_UTILS.esc(SMX_I18N.t('edit_success'))}</strong> ${SMX_UTILS.esc(deptMsg)} (<strong class="font-mono">${SMX_UTILS.esc(updated.complaint_code)}</strong>) <a href="/citizen/complaints/${updated.id}"><strong>${SMX_UTILS.esc(SMX_I18N.t('view_complaint'))}</strong></a>`;
+            ? tr('directed_to', '', { dept: updated.department_name })
+            : tr('sent_for_verification');
+          okBox.innerHTML = `<strong>✓ ${SMX_UTILS.esc(tr('edit_success'))}</strong> ${SMX_UTILS.esc(deptMsg)} (<strong class="font-mono">${SMX_UTILS.esc(updated.complaint_code)}</strong>) <a href="/citizen/complaints/${updated.id}"><strong>${SMX_UTILS.esc(tr('view_complaint'))}</strong></a>`;
           okBox.classList.remove('hidden');
         } catch (err) {
           errBox.textContent = err.message;

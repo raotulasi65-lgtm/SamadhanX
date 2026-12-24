@@ -71,6 +71,17 @@
       try {
         const res = await SMX_API.post('/api/auth/login', { identifier, password });
         SMX_API.setSession(res.access_token, res.user);
+        if (res.user && res.user.role === 'citizen') {
+          const savedLang = localStorage.getItem('samadhanx_lang');
+          if (!savedLang && res.user.preferred_language) {
+            localStorage.setItem('samadhanx_lang', res.user.preferred_language);
+          } else if (savedLang && savedLang !== res.user.preferred_language) {
+            try {
+              const updated = await SMX_API.put('/api/auth/profile', { preferred_language: savedLang });
+              SMX_API.setSession(res.access_token, updated);
+            } catch {}
+          }
+        }
         const nextUrl = SMX_UTILS.getQueryParam('next');
         if (nextUrl && nextUrl.startsWith('/') && !nextUrl.startsWith('//')) {
           window.location.href = nextUrl;

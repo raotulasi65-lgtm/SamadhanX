@@ -56,6 +56,8 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     role = Column(String(30), nullable=False, index=True, default="citizen")  # citizen, officer, admin
     is_active = Column(Boolean, default=True, nullable=False)
+    is_demo = Column(Boolean, default=False, nullable=False)
+    must_change_password = Column(Boolean, default=False, nullable=False)
     preferred_language = Column(String(20), default="en", nullable=False)
     consent_accepted = Column(Boolean, default=False, nullable=False)
     consent_accepted_at = Column(DateTime, nullable=True)
@@ -301,6 +303,7 @@ class Complaint(Base):
     priority = Column(String(20), default="Medium", nullable=False, index=True)
     reopen_count = Column(Integer, default=0, nullable=False)
     is_overdue = Column(Boolean, default=False, nullable=False)
+    is_demo = Column(Boolean, default=False, nullable=False)
     delay_reason = Column(Text, nullable=True)
     delayed_notified_at = Column(DateTime, nullable=True)
     deadline_alerted_at = Column(DateTime, nullable=True)

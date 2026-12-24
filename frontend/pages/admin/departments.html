@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
-<body>
+<body data-portal="admin">
   <div id="smx-header"></div>
   <div class="dashboard-shell">
     <aside id="smx-sidebar"></aside>
@@ -30,7 +30,13 @@
         </form>
       </div>
       <div class="card mb-3">
-        <h3>Department Performance Overview</h3>
+        <div class="card-header">
+          <div>
+            <h3>Department Performance Overview</h3>
+            <div class="text-xs text-muted">Click a department or statistic to view filtered complaints.</div>
+          </div>
+        </div>
+        <div id="five-dept-cards" class="dept-perf-grid mb-3"><span class="spinner"></span></div>
         <div id="perf-box" class="table-wrap mt-2"><span class="spinner"></span></div>
       </div>
       <div class="card"><div id="box" class="table-wrap"><span class="spinner"></span></div></div>
@@ -48,10 +54,30 @@
       await SMX_LAYOUT.renderDashboardShell(user, '/admin/departments');
       SMX_LAYOUT.renderPublicFooter();
       async function load() {
-        const [rows, perf] = await Promise.all([
+        const [rows, perf, five] = await Promise.all([
           SMX_API.get('/api/admin/departments'),
           SMX_API.get('/api/admin/department-performance'),
+          SMX_API.get('/api/admin/five-departments'),
         ]);
+        const clsMap = { WATER: 'dept-water', ELECTRICITY: 'dept-electricity', SANITATION: 'dept-sanitation', ROADS: 'dept-roads', HEALTH: 'dept-health' };
+        document.getElementById('five-dept-cards').innerHTML = five.map(d => {
+          const base = `/admin/complaints?department_id=${d.id}`;
+          return `<div class="dept-perf-card ${clsMap[d.code] || ''}">
+            <a href="${base}" class="dept-perf-head">
+              <div><h4 class="dept-perf-title">${SMX_UTILS.esc(d.name)}</h4><div class="text-xs text-muted">${d.employee_count} staff</div></div>
+              <div style="text-align:right;"><div class="dept-perf-total">${d.total}</div><div class="text-xs text-muted">Total</div></div>
+            </a>
+            <div class="dept-stat-list">
+              <a href="${base}&status_group=newly_submitted" class="dept-stat-link"><span>Newly Submitted</span><span class="dept-stat-num">${d.newly_submitted ?? 0}</span></a>
+              <a href="${base}&status_group=assigned" class="dept-stat-link stat-info"><span>Assigned</span><span class="dept-stat-num">${d.assigned ?? 0}</span></a>
+              <a href="${base}&status_group=in_progress" class="dept-stat-link stat-info"><span>Work in Progress</span><span class="dept-stat-num">${d.in_progress ?? 0}</span></a>
+              <a href="${base}&status_group=awaiting_officer_approval" class="dept-stat-link stat-amber"><span>Waiting Officer Approval</span><span class="dept-stat-num">${d.awaiting_officer_approval ?? 0}</span></a>
+              <a href="${base}&status_group=awaiting_citizen_confirmation" class="dept-stat-link stat-saffron"><span>Waiting Citizen Confirm</span><span class="dept-stat-num">${d.awaiting_citizen_confirmation ?? 0}</span></a>
+              <a href="${base}&status_group=citizen_verified" class="dept-stat-link stat-green"><span>Citizen Verified Done</span><span class="dept-stat-num">${d.citizen_verified ?? 0}</span></a>
+              <a href="${base}&status_group=reopened" class="dept-stat-link stat-danger" style="grid-column:span 2;"><span>Reopened Complaints</span><span class="dept-stat-num">${d.reopened ?? 0}</span></a>
+            </div>
+          </div>`;
+        }).join('');
         document.getElementById('perf-box').innerHTML = `<table class="data-table">
           <thead><tr><th>Department</th><th>Total</th><th>Resolved</th><th>Pending</th><th>Delayed</th><th>Resolution %</th><th>Avg Time</th></tr></thead>
           <tbody>${perf.map(p => `<tr>

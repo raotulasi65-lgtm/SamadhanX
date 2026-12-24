@@ -185,6 +185,266 @@ const SMX_UTILS = (() => {
     return ch;
   }
 
+  const _KEYBOARD_RUNS = ['qwerty', 'asdfgh', 'zxcvbn', 'qazwsx', 'poiuy', 'lkjhg', 'mnbvc', 'abcdef'];
+
+  function normalizePersonName(raw) {
+    return String(raw || '').trim().replace(/\s+/g, ' ');
+  }
+
+  function _nameErrMsg(code, fallback) {
+    if (typeof SMX_I18N !== 'undefined' && document.body && document.body.dataset.portal === 'citizen') {
+      return SMX_I18N.t(code, fallback);
+    }
+    return fallback;
+  }
+
+  /**
+   * Validate a person's name (mirrors backend/validators.py):
+   * - Allows Unicode letters (English & Indian scripts), combining marks (matras), and spaces.
+   * - Rejects numbers, dots/full stops, special characters, whitespace-only input.
+   * - Rejects 3+ identical consecutive base letters, all-same-letter names,
+   *   repeated gibberish chunks, and keyboard mashes.
+   * - Allows legitimate double letters like Aarav, Mallika, Deepak, Pooja.
+   */
+  function validatePersonName(raw, opts = {}) {
+    const { required = true } = opts;
+    const cleaned = normalizePersonName(raw);
+    if (!cleaned) {
+      if (!required) return { ok: true, value: '', error: '' };
+      return { ok: false, value: '', error: _nameErrMsg('name_err_required', 'Please enter a valid name. Spaces only are not allowed.') };
+    }
+    if (cleaned.length < 2) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('name_err_short', 'Name must be at least 2 characters long.') };
+    }
+    if (cleaned.length > 150) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('name_err_long', 'Name must be 150 characters or fewer.') };
+    }
+    if (cleaned.includes('.')) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('name_err_dots', 'Dots or full stops are not allowed in names. Use letters and spaces only.') };
+    }
+    if (/\p{N}/u.test(cleaned)) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('name_err_digits', 'Numbers are not allowed in names. Use letters and spaces only.') };
+    }
+    if (/[^\p{L}\p{M} ]/u.test(cleaned)) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('name_err_chars', 'Special characters are not allowed in names. Use letters and spaces only.') };
+    }
+
+    const baseLetters = [];
+    let run = 0;
+    let prev = '';
+    let triple = false;
+    for (const ch of cleaned) {
+      if (ch === ' ') {
+        run = 0;
+        prev = '';
+        continue;
+      }
+      if (/\p{M}/u.test(ch)) continue;
+      const low = ch.toLowerCase();
+      baseLetters.push(low);
+      if (low === prev) {
+        run += 1;
+        if (run >= 3) triple = true;
+      } else {
+        prev = low;
+        run = 1;
+      }
+    }
+    if (baseLetters.length < 2) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('name_err_short', 'Please enter a valid name with at least 2 letters.') };
+    }
+    if (new Set(baseLetters).size === 1) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('name_err_repeat', 'Please enter a valid name without accidental repeated letters.') };
+    }
+    if (triple) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('name_err_triple', 'Please avoid repeating the same letter three or more times in a row.') };
+    }
+    for (const tok of cleaned.split(' ')) {
+      const lowTok = tok.toLowerCase();
+      if (lowTok.length >= 6 && /(.{2,4})\1{2,}/iu.test(lowTok)) {
+        return { ok: false, value: cleaned, error: _nameErrMsg('name_err_repeat', 'Please enter a valid name without accidental repeated characters.') };
+      }
+      if (/^[a-z]+$/.test(lowTok)) {
+        if (_KEYBOARD_RUNS.some(r => lowTok.includes(r))) {
+          return { ok: false, value: cleaned, error: _nameErrMsg('name_err_invalid', 'Please enter a real, valid name.') };
+        }
+        if (/[bcdfghjklmnpqrstvwxz]{5,}/i.test(lowTok)) {
+          return { ok: false, value: cleaned, error: _nameErrMsg('name_err_invalid', 'Please enter a valid name. This looks like accidental typing.') };
+        }
+        if (lowTok.length >= 4 && !/[aeiouy]/.test(lowTok)) {
+          return { ok: false, value: cleaned, error: _nameErrMsg('name_err_invalid', 'Please enter a valid name. This looks like accidental typing.') };
+        }
+      }
+    }
+    return { ok: true, value: cleaned, error: '' };
+  }
+
+  /**
+   * Validate and normalize an Indian mobile number (mirrors backend/validators.py):
+   * - Accepts 10-digit Indian mobile numbers starting with 6, 7, 8, or 9.
+   * - Optionally accepts +91 country code prefix; strips spaces and hyphens.
+   * - Rejects letters, invalid symbols, wrong country codes, and incomplete numbers.
+   */
+  function validateIndianMobile(raw, opts = {}) {
+    const { required = true } = opts;
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) {
+      if (!required) return { ok: true, value: '', error: '' };
+      return { ok: false, value: '', error: _nameErrMsg('mobile_err_required', 'Mobile number is required.') };
+    }
+    if (/[^0-9+\s\-]/.test(trimmed)) {
+      return { ok: false, value: trimmed, error: _nameErrMsg('mobile_err_chars', 'Mobile number must contain digits only (optional +91, spaces, or hyphens).') };
+    }
+    const compact = trimmed.replace(/[\s\-]+/g, '');
+    let digits = compact;
+    if (compact.startsWith('+')) {
+      if (!compact.startsWith('+91')) {
+        return { ok: false, value: trimmed, error: _nameErrMsg('mobile_err_cc', 'Only the +91 Indian country code is supported. Enter a 10-digit Indian mobile number.') };
+      }
+      digits = compact.slice(3);
+    } else if (compact.includes('+')) {
+      return { ok: false, value: trimmed, error: _nameErrMsg('mobile_err_invalid', 'Please enter a valid Indian mobile number (e.g. 9876543210 or +91 9876543210).') };
+    }
+    if (!/^\d+$/.test(digits)) {
+      return { ok: false, value: trimmed, error: _nameErrMsg('mobile_err_chars', 'Mobile number must contain digits only.') };
+    }
+    if (digits.length < 10) {
+      return { ok: false, value: trimmed, error: _nameErrMsg('mobile_err_short', 'Mobile number is incomplete. Enter a full 10-digit Indian mobile number.') };
+    }
+    if (digits.length > 10) {
+      return { ok: false, value: trimmed, error: _nameErrMsg('mobile_err_long', 'Mobile number is too long. Enter a 10-digit Indian mobile number (optional +91).') };
+    }
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      return { ok: false, value: trimmed, error: _nameErrMsg('mobile_err_start', 'Please enter a valid Indian mobile number starting with 6, 7, 8, or 9.') };
+    }
+    return { ok: true, value: digits, error: '' };
+  }
+
+  /**
+   * Validate email syntax strictly (mirrors backend/validators.py).
+   * Supports Gmail and all valid email providers without forcing Gmail.
+   * Never claims inbox existence based on syntax validation alone.
+   */
+  function validateEmailAddress(raw, opts = {}) {
+    const { required = true } = opts;
+    const cleaned = String(raw || '').trim().toLowerCase();
+    if (!cleaned) {
+      if (!required) return { ok: true, value: '', error: '' };
+      return { ok: false, value: '', error: _nameErrMsg('email_err_required', 'Email address is required.') };
+    }
+    if (/\s/.test(cleaned)) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('email_err_spaces', 'Email address must not contain spaces.') };
+    }
+    if (cleaned.length > 255) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('email_err_long', 'Email address must be 255 characters or fewer.') };
+    }
+    const parts = cleaned.split('@');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('email_err_format', 'Please enter a valid email address (for example, name@example.com).') };
+    }
+    const [local, domain] = parts;
+    if (local.length > 64) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('email_err_format', 'The username part of the email address is too long.') };
+    }
+    if (local.startsWith('.') || local.endsWith('.') || local.includes('..') || !/^[A-Za-z0-9._%+\-]+$/.test(local)) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('email_err_format', 'Please enter a valid email username without invalid characters or extra dots.') };
+    }
+    if (!domain.includes('.') || domain.includes('..') || domain.length > 253) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('email_err_domain', 'Please enter a valid email domain (for example, gmail.com or example.com).') };
+    }
+    const labels = domain.split('.');
+    const labelRe = /^[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?$/;
+    if (labels.some(l => !labelRe.test(l)) || !/^[A-Za-z]{2,24}$/.test(labels[labels.length - 1])) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('email_err_domain', 'Please enter a valid email domain extension (for example, .com or .in).') };
+    }
+    return { ok: true, value: cleaned, error: '' };
+  }
+
+  function attachMobileValidation(inputId, opts = {}) {
+    const inputEl = document.getElementById(inputId);
+    if (!inputEl) return { validate: () => ({ ok: true, value: '' }) };
+    const errEl = opts.errorId ? document.getElementById(opts.errorId) : null;
+    const check = () => {
+      const res = validateIndianMobile(inputEl.value, opts);
+      showFieldError(inputEl, errEl, res.ok ? '' : res.error);
+      return res;
+    };
+    inputEl.addEventListener('blur', () => {
+      if (inputEl.value.trim().length > 0 || opts.required !== false) check();
+    });
+    inputEl.addEventListener('input', () => {
+      if (inputEl.classList.contains('is-invalid')) check();
+      if (typeof opts.onChange === 'function') opts.onChange();
+    });
+    return { validate: check };
+  }
+
+  function attachEmailValidation(inputId, opts = {}) {
+    const inputEl = document.getElementById(inputId);
+    if (!inputEl) return { validate: () => ({ ok: true, value: '' }) };
+    const errEl = opts.errorId ? document.getElementById(opts.errorId) : null;
+    const check = () => {
+      const res = validateEmailAddress(inputEl.value, opts);
+      showFieldError(inputEl, errEl, res.ok ? '' : res.error);
+      return res;
+    };
+    inputEl.addEventListener('blur', () => {
+      const trimmed = inputEl.value.trim();
+      if (trimmed !== inputEl.value) inputEl.value = trimmed;
+      if (trimmed.length > 0 || opts.required !== false) check();
+    });
+    inputEl.addEventListener('input', () => {
+      if (inputEl.classList.contains('is-invalid')) check();
+      if (typeof opts.onChange === 'function') opts.onChange();
+    });
+    return { validate: check };
+  }
+
+  function showFieldError(inputEl, errorEl, msg) {
+    if (!inputEl) return;
+    let err = errorEl;
+    if (!err) {
+      err = inputEl.parentElement && inputEl.parentElement.querySelector('.field-error');
+      if (!err) {
+        err = document.createElement('div');
+        err.className = 'field-error';
+        err.setAttribute('role', 'alert');
+        inputEl.insertAdjacentElement('afterend', err);
+      }
+    }
+    if (msg) {
+      inputEl.classList.add('is-invalid');
+      inputEl.setAttribute('aria-invalid', 'true');
+      err.textContent = msg;
+      err.classList.remove('hidden');
+    } else {
+      inputEl.classList.remove('is-invalid');
+      inputEl.removeAttribute('aria-invalid');
+      err.textContent = '';
+      err.classList.add('hidden');
+    }
+  }
+
+  function attachNameValidation(inputId, opts = {}) {
+    const inputEl = document.getElementById(inputId);
+    if (!inputEl) return { validate: () => ({ ok: true, value: '' }) };
+    const errEl = opts.errorId ? document.getElementById(opts.errorId) : null;
+    const check = () => {
+      const res = validatePersonName(inputEl.value, opts);
+      showFieldError(inputEl, errEl, res.ok ? '' : res.error);
+      return res;
+    };
+    inputEl.addEventListener('blur', () => {
+      const trimmed = normalizePersonName(inputEl.value);
+      if (trimmed !== inputEl.value) inputEl.value = trimmed;
+      if (inputEl.value.length > 0 || opts.required !== false) check();
+    });
+    inputEl.addEventListener('input', () => {
+      if (inputEl.classList.contains('is-invalid')) check();
+    });
+    return { validate: check };
+  }
+
   function initPasswordToggles(root = document) {
     root.querySelectorAll('[data-pw-toggle]').forEach((btn) => {
       if (btn.dataset.bound === '1') return;
@@ -219,7 +479,9 @@ const SMX_UTILS = (() => {
     let hasVillages = false;
     let selectedRegionId = initial.region_id || null;
 
-    function setLoading(busy, msg = 'Loading location data…') {
+    const _ltr = (k, fb, vars) => (typeof SMX_I18N !== 'undefined' && document.body && document.body.dataset.portal === 'citizen') ? SMX_I18N.t(k, fb, vars) : (vars ? Object.entries(vars).reduce((s, [a, b]) => s.replace(new RegExp(`\\{${a}\\}`, 'g'), String(b)), fb) : fb);
+
+    function setLoading(busy, msg = _ltr('loading_text', 'Loading location data…')) {
       if (!loadingEl) return;
       if (busy) {
         loadingEl.innerHTML = `<span class="spinner" style="width:14px;height:14px;border-width:2px;"></span> <span>${esc(msg)}</span>`;
@@ -237,7 +499,7 @@ const SMX_UTILS = (() => {
         errorEl.innerHTML = '';
         return;
       }
-      errorEl.innerHTML = `<span>${esc(msg)}</span> <button type="button" class="btn btn-outline btn-sm" id="smx-loc-retry" style="margin-left:0.5rem;">Retry</button>`;
+      errorEl.innerHTML = `<span>${esc(msg)}</span> <button type="button" class="btn btn-outline btn-sm" id="smx-loc-retry" style="margin-left:0.5rem;">${esc(_ltr('loc_retry', 'Retry'))}</button>`;
       errorEl.classList.remove('hidden');
       const retry = errorEl.querySelector('#smx-loc-retry');
       if (retry) retry.addEventListener('click', () => loadStates(true));
@@ -248,11 +510,11 @@ const SMX_UTILS = (() => {
       if (!badgeEl) return;
       const reg = regionId ? regionsById[String(regionId)] : null;
       if (reg) {
-        badgeEl.textContent = `Primary Region: ${reg.name}`;
+        badgeEl.textContent = _ltr('loc_primary_badge', `Primary Region: ${reg.name}`, { name: reg.name });
         badgeEl.className = 'badge badge-navy';
         badgeEl.classList.remove('hidden');
       } else {
-        badgeEl.textContent = 'Select State & District';
+        badgeEl.textContent = _ltr('loc_select_state_dist_badge', 'Select State & District');
         badgeEl.className = 'badge badge-gray';
       }
     }
@@ -447,6 +709,66 @@ const SMX_UTILS = (() => {
     return {
       ready,
       reload: () => loadStates(false),
+      async applySelection(sel = {}) {
+        const matchOptionByText = (selectEl, text) => {
+          if (!text) return '';
+          const target = String(text).trim().toLowerCase();
+          const opts = Array.from(selectEl.options);
+          const exact = opts.find(o => o.value && o.textContent.trim().toLowerCase() === target);
+          if (exact) return exact.value;
+          const partial = opts.find(o => {
+            if (!o.value) return false;
+            const ot = o.textContent.trim().toLowerCase();
+            return ot.includes(target) || target.includes(ot);
+          });
+          return partial ? partial.value : '';
+        };
+
+        await ready;
+        const result = { stateMatched: false, districtMatched: false, mandalMatched: false, villageMatched: false };
+
+        if (sel.state_name) {
+          const sv = matchOptionByText(stateSel, sel.state_name);
+          if (sv) {
+            stateSel.value = sv;
+            result.stateMatched = true;
+            await loadDistricts(sv, false);
+          }
+        }
+        if (result.stateMatched && (sel.matched_district_id || sel.district_name)) {
+          let dv = sel.matched_district_id ? String(sel.matched_district_id) : '';
+          if (dv && !Array.from(distSel.options).some(o => o.value === dv)) dv = '';
+          if (!dv && sel.district_name) dv = matchOptionByText(distSel, sel.district_name);
+          if (dv) {
+            distSel.value = dv;
+            result.districtMatched = true;
+            await loadMandals(dv, false);
+          }
+        }
+        if (result.districtMatched && (sel.matched_mandal_id || sel.mandal_name) && hasMandals) {
+          let mv = sel.matched_mandal_id ? String(sel.matched_mandal_id) : '';
+          if (mv && !Array.from(mandalSel.options).some(o => o.value === mv)) mv = '';
+          if (!mv && sel.mandal_name) mv = matchOptionByText(mandalSel, sel.mandal_name);
+          if (mv) {
+            mandalSel.value = mv;
+            result.mandalMatched = true;
+            await loadVillages(mv, false);
+          }
+        }
+        if (result.mandalMatched && (sel.matched_village_id || sel.village_name) && hasVillages) {
+          let vv = sel.matched_village_id ? String(sel.matched_village_id) : '';
+          if (vv && !Array.from(villageSel.options).some(o => o.value === vv)) vv = '';
+          if (!vv && sel.village_name) vv = matchOptionByText(villageSel, sel.village_name);
+          if (vv) {
+            villageSel.value = vv;
+            result.villageMatched = true;
+          }
+        }
+        if (pincodeEl && sel.pincode && !pincodeEl.value.trim()) {
+          pincodeEl.value = sel.pincode;
+        }
+        return result;
+      },
       getSelection() {
         return {
           state_name: stateSel.value || null,
@@ -461,5 +783,5 @@ const SMX_UTILS = (() => {
     };
   }
 
-  return { esc, formatDate, formatShortDate, statusBadge, citizenStatusBadge, priorityBadge, toast, getQueryParam, getPathId, formatBytes, engineBadge, makeBarChart, makeDoughnutChart, makeLineChart, initPasswordToggles, initCascadingLocation };
+  return { esc, formatDate, formatShortDate, statusBadge, citizenStatusBadge, priorityBadge, toast, getQueryParam, getPathId, formatBytes, engineBadge, makeBarChart, makeDoughnutChart, makeLineChart, initPasswordToggles, initCascadingLocation, normalizePersonName, validatePersonName, validateIndianMobile, validateEmailAddress, showFieldError, attachNameValidation, attachMobileValidation, attachEmailValidation };
 })();

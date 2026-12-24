@@ -8,14 +8,14 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
-<body>
+<body data-portal="citizen">
   <div id="smx-header"></div>
   <div class="dashboard-shell">
     <aside id="smx-sidebar"></aside>
     <main class="dashboard-main" id="main-content">
       <div class="page-header">
-        <div><h1>Notifications</h1></div>
-        <button type="button" class="btn btn-outline btn-sm" id="mark-all-btn">Mark All as Read</button>
+        <div><h1 data-i18n="notifications">Notifications</h1></div>
+        <button type="button" class="btn btn-outline btn-sm" id="mark-all-btn" data-i18n="btn_mark_all_read">Mark All as Read</button>
       </div>
       <div class="card" id="notif-list"><div class="empty-state"><span class="spinner"></span></div></div>
     </main>
@@ -24,31 +24,34 @@
   <script src="/static/js/api.js"></script>
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/i18n_citizen_pack.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
     (async () => {
       const user = await SMX_API.requireAuth(['citizen']);
       if (!user) return;
+      const tr = (k, fb) => SMX_I18N.t(k, fb);
       await SMX_LAYOUT.renderDashboardShell(user, '/citizen/notifications');
       SMX_LAYOUT.renderPublicFooter();
+      SMX_I18N.applyTranslations();
 
       async function load() {
         const res = await SMX_API.get('/api/notifications?limit=100');
         const box = document.getElementById('notif-list');
         if (!res.items.length) {
-          box.innerHTML = '<div class="empty-state">No notifications yet.</div>';
+          box.innerHTML = `<div class="empty-state">${SMX_UTILS.esc(tr('empty_notifications', 'No notifications yet.'))}</div>`;
           return;
         }
         box.innerHTML = res.items.map(n => `
           <div class="flex justify-between items-center gap-2" style="padding:0.8rem 0; border-bottom:1px solid var(--border-light); ${!n.is_read ? 'background:#fffaf2; padding-left:0.6rem; padding-right:0.6rem;' : ''}">
             <div>
-              <div class="fw-600 text-small">${!n.is_read ? '<span class="badge badge-saffron">Unread</span> ' : ''}${SMX_UTILS.esc(n.title)}</div>
+              <div class="fw-600 text-small">${!n.is_read ? `<span class="badge badge-saffron">${SMX_UTILS.esc(tr('badge_unread', 'Unread'))}</span> ` : ''}${SMX_UTILS.esc(n.title)}</div>
               <div class="text-small text-secondary">${SMX_UTILS.esc(n.message)}</div>
               <div class="text-xs text-muted mt-1">${SMX_UTILS.formatDate(n.created_at)}</div>
             </div>
             <div class="flex gap-1">
-              ${n.link_url ? `<a href="${SMX_UTILS.esc(n.link_url)}" class="btn btn-outline btn-sm">Open</a>` : ''}
-              ${!n.is_read ? `<button type="button" class="btn btn-primary btn-sm" data-read="${n.id}">Read</button>` : ''}
+              ${n.link_url ? `<a href="${SMX_UTILS.esc(n.link_url)}" class="btn btn-outline btn-sm">${SMX_UTILS.esc(tr('btn_open', 'Open'))}</a>` : ''}
+              ${!n.is_read ? `<button type="button" class="btn btn-primary btn-sm" data-read="${n.id}">${SMX_UTILS.esc(tr('btn_read', 'Read'))}</button>` : ''}
             </div>
           </div>
         `).join('');
@@ -62,7 +65,7 @@
 
       document.getElementById('mark-all-btn').addEventListener('click', async () => {
         await SMX_API.post('/api/notifications/read-all', {});
-        SMX_UTILS.toast('All notifications marked read.', 'success');
+        SMX_UTILS.toast(tr('toast_all_read', 'All notifications marked as read.'), 'success');
         load();
       });
       load();

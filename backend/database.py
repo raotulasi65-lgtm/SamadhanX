@@ -4,11 +4,17 @@ from backend.config import settings
 
 database_url = settings.DATABASE_URL
 if database_url.startswith("postgres://"):
-    database_url = "postgresql://" + database_url[len("postgres://"):]
+    database_url = "postgresql+psycopg2://" + database_url[len("postgres://"):]
+elif database_url.startswith("postgresql://"):
+    database_url = "postgresql+psycopg2://" + database_url[len("postgresql://"):]
 
 is_sqlite = database_url.startswith("sqlite")
 
-connect_args = {"check_same_thread": False} if is_sqlite else {}
+connect_args = (
+    {"check_same_thread": False, "timeout": 15}
+    if is_sqlite
+    else {"connect_timeout": 10}
+)
 engine = create_engine(database_url, connect_args=connect_args, pool_pre_ping=not is_sqlite)
 
 if is_sqlite:

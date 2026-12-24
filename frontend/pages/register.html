@@ -12,7 +12,7 @@
   <div class="breadcrumbs"><div class="container"><a href="/">Home</a> / <a href="/login">Login</a> / Register</div></div>
 
   <main id="main-content" class="section">
-    <div class="container" style="max-width:720px;">
+    <div class="container" style="max-width:740px;">
       <div class="card">
         <h1 class="section-title">Citizen Registration</h1>
         <p class="text-small text-secondary mb-2">Create a citizen account to submit grievances in your language and track verified resolutions.</p>
@@ -23,18 +23,22 @@
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="full_name">Full Name <span class="req">*</span></label>
-              <input type="text" id="full_name" class="form-control" required minlength="2" maxlength="150" placeholder="Enter your full name">
+              <input type="text" id="full_name" class="form-control" required minlength="2" maxlength="150" placeholder="Enter your full name" autocomplete="name">
+              <div id="full_name_error" class="field-error hidden" role="alert"></div>
             </div>
             <div class="form-group">
               <label class="form-label" for="email">Email Address <span class="req">*</span></label>
               <input type="email" id="email" class="form-control" required placeholder="name@example.com" autocomplete="email">
+              <div id="email_error" class="field-error hidden" role="alert"></div>
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="mobile">Mobile Number <span class="req">*</span></label>
-              <input type="tel" id="mobile" class="form-control" required minlength="7" maxlength="15" placeholder="e.g. 9876543210" autocomplete="tel">
+              <input type="tel" id="mobile" class="form-control" required maxlength="16" placeholder="e.g. 9876543210 or +91 9876543210" autocomplete="tel">
+              <div class="form-help">10-digit Indian mobile number (optional +91 prefix).</div>
+              <div id="mobile_error" class="field-error hidden" role="alert"></div>
             </div>
             <div class="form-group">
               <label class="form-label" for="preferred_language">Preferred Language</label>
@@ -60,6 +64,29 @@
               <span id="region-badge" class="badge badge-gray">Select State &amp; District</span>
             </div>
 
+            <!-- Opt-in GPS helper (never requests permission automatically on page load) -->
+            <div class="gps-helper-bar">
+              <div class="flex items-center justify-between flex-wrap gap-1">
+                <div>
+                  <div class="fw-600 text-small" style="color:var(--navy-900);">Optional: Auto-fill your location using GPS</div>
+                  <div class="text-xs text-muted">Permission is requested only when you click below for a one-time lookup. Exact coordinates are never shown publicly.</div>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="detect-loc-btn">Detect My Location</button>
+              </div>
+              <div id="gps-status" class="text-xs mt-1 hidden" aria-live="polite"></div>
+            </div>
+
+            <!-- Explicit confirmation panel shown BEFORE filling any location fields -->
+            <div id="gps-confirm-panel" class="gps-confirm-panel hidden" role="region" aria-live="polite">
+              <h4>We found your location. Is this correct?</h4>
+              <div id="gps-confirm-note" class="text-xs text-muted hidden"></div>
+              <div class="gps-confirm-grid" id="gps-confirm-details"></div>
+              <div class="flex gap-1 flex-wrap">
+                <button type="button" class="btn btn-success btn-sm" id="gps-confirm-yes">Yes, Confirm Location</button>
+                <button type="button" class="btn btn-outline btn-sm" id="gps-confirm-no">No, Enter Manually</button>
+              </div>
+            </div>
+
             <div id="loc-loading" class="region-loading-note hidden" aria-live="polite"></div>
             <div id="loc-error" class="alert alert-danger hidden" role="alert" style="margin-top:0.4rem;"></div>
 
@@ -69,12 +96,14 @@
                 <select id="state_name" class="form-control" required>
                   <option value="">Loading states…</option>
                 </select>
+                <div id="state_name_error" class="field-error hidden" role="alert"></div>
               </div>
               <div class="form-group">
                 <label class="form-label" for="district_id">District <span class="req">*</span></label>
                 <select id="district_id" class="form-control" required disabled>
                   <option value="">Select state first</option>
                 </select>
+                <div id="district_id_error" class="field-error hidden" role="alert"></div>
               </div>
             </div>
 
@@ -84,12 +113,14 @@
                 <select id="mandal_id" class="form-control" required disabled>
                   <option value="">Select district first</option>
                 </select>
+                <div id="mandal_id_error" class="field-error hidden" role="alert"></div>
               </div>
               <div class="form-group" style="margin-bottom:0;">
                 <label class="form-label" for="village_id">Village / Locality</label>
                 <select id="village_id" class="form-control" disabled>
                   <option value="">Select mandal first</option>
                 </select>
+                <div id="village_id_error" class="field-error hidden" role="alert"></div>
               </div>
             </div>
           </div>
@@ -118,6 +149,7 @@
                 <button type="button" class="pw-toggle-btn" data-pw-toggle="password" aria-label="Toggle password visibility" aria-pressed="false">Show</button>
               </div>
               <div class="form-help">Minimum 8 characters.</div>
+              <div id="password_error" class="field-error hidden" role="alert"></div>
             </div>
             <div class="form-group">
               <label class="form-label" for="confirm_password">Confirm Password <span class="req">*</span></label>
@@ -125,6 +157,7 @@
                 <input type="password" id="confirm_password" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Re-enter password">
                 <button type="button" class="pw-toggle-btn" data-pw-toggle="confirm_password" aria-label="Toggle confirm password visibility" aria-pressed="false">Show</button>
               </div>
+              <div id="confirm_password_error" class="field-error hidden" role="alert"></div>
             </div>
           </div>
 
@@ -135,9 +168,11 @@
                 <strong>Privacy Notice:</strong> I agree that my submitted complaints are stored securely and personal contact details are never displayed publicly.
               </span>
             </label>
+            <div id="consent_error" class="field-error hidden" role="alert"></div>
           </div>
 
-          <button type="submit" class="btn btn-saffron" style="width:100%;" id="reg-btn">Register Account</button>
+          <button type="submit" class="btn btn-saffron" style="width:100%;" id="reg-btn" disabled>Register Account</button>
+          <div id="reg-btn-hint" class="form-help" style="text-align:center;">Complete all required fields above to enable registration.</div>
         </form>
 
         <p class="text-small text-secondary mt-2" style="text-align:center;">
@@ -157,6 +192,16 @@
     SMX_LAYOUT.renderPublicFooter();
     SMX_UTILS.initPasswordToggles();
 
+    const regBtn = document.getElementById('reg-btn');
+    const regBtnHint = document.getElementById('reg-btn-hint');
+    const stateSel = document.getElementById('state_name');
+    const distSel = document.getElementById('district_id');
+    const mandalSel = document.getElementById('mandal_id');
+    const villageSel = document.getElementById('village_id');
+    const pwEl = document.getElementById('password');
+    const cpwEl = document.getElementById('confirm_password');
+    const consentEl = document.getElementById('consent');
+
     const locCtrl = SMX_UTILS.initCascadingLocation({
       stateId: 'state_name',
       districtId: 'district_id',
@@ -166,12 +211,237 @@
       loadingId: 'loc-loading',
       errorId: 'loc-error',
       regionBadgeId: 'region-badge',
+      defaultAndhraPradesh: false,
+    });
+
+    function checkFormReadySilent() {
+      const nameOk = SMX_UTILS.validatePersonName(document.getElementById('full_name').value, { required: true }).ok;
+      const emailOk = SMX_UTILS.validateEmailAddress(document.getElementById('email').value, { required: true }).ok;
+      const mobOk = SMX_UTILS.validateIndianMobile(document.getElementById('mobile').value, { required: true }).ok;
+      const loc = locCtrl.getSelection();
+      const locOk = Boolean(loc.state_name && loc.district_id && (!loc.hasMandals || loc.mandal_id) && (!loc.hasVillages || loc.village_id));
+      const pwOk = pwEl.value.length >= 8;
+      const cpwOk = cpwEl.value.length >= 8 && cpwEl.value === pwEl.value;
+      const consentOk = consentEl.checked;
+      const allOk = nameOk && emailOk && mobOk && locOk && pwOk && cpwOk && consentOk;
+      regBtn.disabled = !allOk;
+      regBtnHint.classList.toggle('hidden', allOk);
+      return allOk;
+    }
+
+    const nameValidator = SMX_UTILS.attachNameValidation('full_name', { errorId: 'full_name_error', required: true });
+    const emailValidator = SMX_UTILS.attachEmailValidation('email', { errorId: 'email_error', required: true, onChange: checkFormReadySilent });
+    const mobileValidator = SMX_UTILS.attachMobileValidation('mobile', { errorId: 'mobile_error', required: true, onChange: checkFormReadySilent });
+
+    function validatePasswords(showErrors = true) {
+      const pwErr = document.getElementById('password_error');
+      const cpwErr = document.getElementById('confirm_password_error');
+      let ok = true;
+      if (pwEl.value.length < 8) {
+        if (showErrors) SMX_UTILS.showFieldError(pwEl, pwErr, 'Password must be at least 8 characters long.');
+        ok = false;
+      } else {
+        SMX_UTILS.showFieldError(pwEl, pwErr, '');
+      }
+      if (cpwEl.value && cpwEl.value !== pwEl.value) {
+        if (showErrors) SMX_UTILS.showFieldError(cpwEl, cpwErr, 'Passwords do not match.');
+        ok = false;
+      } else if (!cpwEl.value) {
+        if (showErrors) SMX_UTILS.showFieldError(cpwEl, cpwErr, 'Please confirm your password.');
+        ok = false;
+      } else {
+        SMX_UTILS.showFieldError(cpwEl, cpwErr, '');
+      }
+      return ok;
+    }
+
+    function validateLocationFields(showErrors = true) {
+      const loc = locCtrl.getSelection();
+      let ok = true;
+      if (!loc.state_name) {
+        if (showErrors) SMX_UTILS.showFieldError(stateSel, document.getElementById('state_name_error'), 'Please select your State.');
+        ok = false;
+      } else {
+        SMX_UTILS.showFieldError(stateSel, document.getElementById('state_name_error'), '');
+      }
+      if (!loc.district_id) {
+        if (showErrors) SMX_UTILS.showFieldError(distSel, document.getElementById('district_id_error'), 'Please select your District.');
+        ok = false;
+      } else {
+        SMX_UTILS.showFieldError(distSel, document.getElementById('district_id_error'), '');
+      }
+      if (loc.hasMandals && !loc.mandal_id) {
+        if (showErrors) SMX_UTILS.showFieldError(mandalSel, document.getElementById('mandal_id_error'), 'Please select your Mandal / Municipality.');
+        ok = false;
+      } else {
+        SMX_UTILS.showFieldError(mandalSel, document.getElementById('mandal_id_error'), '');
+      }
+      if (loc.hasVillages && !loc.village_id) {
+        if (showErrors) SMX_UTILS.showFieldError(villageSel, document.getElementById('village_id_error'), 'Please select your Village / Locality.');
+        ok = false;
+      } else {
+        SMX_UTILS.showFieldError(villageSel, document.getElementById('village_id_error'), '');
+      }
+      return ok;
+    }
+
+    ['full_name', 'email', 'mobile', 'password', 'confirm_password'].forEach(id => {
+      document.getElementById(id).addEventListener('input', checkFormReadySilent);
+    });
+    pwEl.addEventListener('blur', () => { if (pwEl.value) validatePasswords(true); checkFormReadySilent(); });
+    cpwEl.addEventListener('blur', () => { if (cpwEl.value) validatePasswords(true); checkFormReadySilent(); });
+    [stateSel, distSel, mandalSel, villageSel].forEach(el => {
+      el.addEventListener('change', () => {
+        setTimeout(() => {
+          validateLocationFields(false);
+          checkFormReadySilent();
+        }, 80);
+      });
+    });
+    consentEl.addEventListener('change', () => {
+      SMX_UTILS.showFieldError(consentEl, document.getElementById('consent_error'), consentEl.checked ? '' : 'Please accept the privacy notice to register.');
+      checkFormReadySilent();
+    });
+
+    // --- Opt-in GPS Detection with Explicit Confirmation Step ---
+    const detectBtn = document.getElementById('detect-loc-btn');
+    const gpsStatus = document.getElementById('gps-status');
+    const confirmPanel = document.getElementById('gps-confirm-panel');
+    const confirmDetails = document.getElementById('gps-confirm-details');
+    const confirmNote = document.getElementById('gps-confirm-note');
+    const confirmYes = document.getElementById('gps-confirm-yes');
+    const confirmNo = document.getElementById('gps-confirm-no');
+
+    // Temporary in-memory holder; NEVER written to form fields or backend until user confirms.
+    let pendingDetectedLocation = null;
+
+    function setGpsStatus(msg, color = 'var(--text-secondary)') {
+      if (!msg) {
+        gpsStatus.classList.add('hidden');
+        gpsStatus.textContent = '';
+        return;
+      }
+      gpsStatus.textContent = msg;
+      gpsStatus.style.color = color;
+      gpsStatus.classList.remove('hidden');
+    }
+
+    function hideConfirmPanel() {
+      confirmPanel.classList.add('hidden');
+      confirmDetails.innerHTML = '';
+      confirmNote.classList.add('hidden');
+      confirmNote.textContent = '';
+    }
+
+    detectBtn.addEventListener('click', () => {
+      pendingDetectedLocation = null;
+      hideConfirmPanel();
+
+      if (!navigator.geolocation) {
+        setGpsStatus('Your browser does not support GPS location. Please select your location manually below.', 'var(--danger-700)');
+        return;
+      }
+
+      detectBtn.disabled = true;
+      detectBtn.textContent = 'Detecting…';
+      setGpsStatus('Requesting one-time location permission…', 'var(--navy-700)');
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          try {
+            const info = await SMX_API.post('/api/locations/reverse-geocode', { latitude: lat, longitude: lng });
+            if (!info || info.status === 'failed') {
+              setGpsStatus(
+                (info && info.message) || 'Could not determine your address from GPS. Please select your location manually below.',
+                'var(--danger-700)'
+              );
+              return;
+            }
+
+            pendingDetectedLocation = info;
+            const rows = [
+              ['State', info.state_name || 'Not detected'],
+              ['District', info.district_name || 'Not detected'],
+              ['Mandal / Municipality', info.mandal_name || 'Not detected'],
+              ['Village / Locality', info.village_name || info.locality || 'Not detected'],
+            ];
+            if (info.address) rows.push(['Address', info.address]);
+            if (info.pincode) rows.push(['Pincode', info.pincode]);
+
+            confirmDetails.innerHTML = rows.map(([label, val]) =>
+              `<div><span class="text-muted">${SMX_UTILS.esc(label)}:</span> <strong>${SMX_UTILS.esc(val)}</strong></div>`
+            ).join('');
+
+            if (info.partial || info.message) {
+              confirmNote.textContent = info.message || 'Only partial address details were found. Please complete any missing fields after confirming.';
+              confirmNote.classList.remove('hidden');
+            }
+            confirmPanel.classList.remove('hidden');
+            setGpsStatus('Please review the detected location below and confirm before we fill your fields.', 'var(--navy-700)');
+          } catch {
+            setGpsStatus('Reverse geocoding service is unavailable right now. Please select your location manually below.', 'var(--danger-700)');
+          } finally {
+            detectBtn.disabled = false;
+            detectBtn.textContent = 'Detect My Location';
+          }
+        },
+        (geoErr) => {
+          detectBtn.disabled = false;
+          detectBtn.textContent = 'Detect My Location';
+          if (geoErr.code === 1) {
+            setGpsStatus('Location permission was denied. Please select your State, District, Mandal, and Village manually below.', 'var(--amber-700)');
+          } else if (geoErr.code === 2) {
+            setGpsStatus('GPS is unavailable or disabled on this device. Please enter your location manually below.', 'var(--danger-700)');
+          } else if (geoErr.code === 3) {
+            setGpsStatus('Location request timed out. You can try again or select your location manually below.', 'var(--amber-700)');
+          } else {
+            setGpsStatus('Unable to detect your location. Please enter it manually below.', 'var(--danger-700)');
+          }
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      );
+    });
+
+    confirmYes.addEventListener('click', async () => {
+      if (!pendingDetectedLocation) return;
+      const locInfo = pendingDetectedLocation;
+      pendingDetectedLocation = null;
+      hideConfirmPanel();
+
+      setGpsStatus('Applying confirmed location…', 'var(--navy-700)');
+      const matched = await locCtrl.applySelection(locInfo);
+      const addrInput = document.getElementById('address');
+      if (locInfo.address && !addrInput.value.trim()) {
+        addrInput.value = locInfo.address;
+      }
+
+      const missing = [];
+      if (!matched.stateMatched) missing.push('State');
+      if (!matched.districtMatched) missing.push('District');
+      if (!matched.mandalMatched && locCtrl.getSelection().hasMandals) missing.push('Mandal / Municipality');
+      if (!matched.villageMatched && locCtrl.getSelection().hasVillages) missing.push('Village / Locality');
+
+      if (missing.length) {
+        setGpsStatus(`Location confirmed. Please select or adjust the remaining field(s): ${missing.join(', ')}.`, 'var(--amber-700)');
+      } else {
+        setGpsStatus('✓ Location confirmed and filled. You may edit any field below before registering.', 'var(--green-700)');
+      }
+      validateLocationFields(false);
+      checkFormReadySilent();
+    });
+
+    confirmNo.addEventListener('click', () => {
+      pendingDetectedLocation = null;
+      hideConfirmPanel();
+      setGpsStatus('Detected location discarded. Please select your State, District, Mandal, and Village manually below.', 'var(--text-secondary)');
+      stateSel.focus();
     });
 
     document.getElementById('reg-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errBox = document.getElementById('reg-error');
-      const btn = document.getElementById('reg-btn');
       errBox.classList.add('hidden');
 
       const showErr = (msg) => {
@@ -180,33 +450,30 @@
         errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       };
 
-      const fullName = document.getElementById('full_name').value.trim();
-      const email = document.getElementById('email').value.trim();
-      const mobile = document.getElementById('mobile').value.trim();
-      const pw = document.getElementById('password').value;
-      const cpw = document.getElementById('confirm_password').value;
-      const consent = document.getElementById('consent').checked;
+      const nameCheck = nameValidator.validate();
+      const emailCheck = emailValidator.validate();
+      const mobileCheck = mobileValidator.validate();
+      const locOk = validateLocationFields(true);
+      const pwOk = validatePasswords(true);
+      const consentOk = consentEl.checked;
+      SMX_UTILS.showFieldError(consentEl, document.getElementById('consent_error'), consentOk ? '' : 'Please accept the privacy notice to register.');
+
+      if (!nameCheck.ok) { document.getElementById('full_name').focus(); return showErr(nameCheck.error); }
+      if (!emailCheck.ok) { document.getElementById('email').focus(); return showErr(emailCheck.error); }
+      if (!mobileCheck.ok) { document.getElementById('mobile').focus(); return showErr(mobileCheck.error); }
+      if (!locOk) { return showErr('Please complete your required location fields (State, District, and Mandal/Village where available).'); }
+      if (!pwOk) { return showErr('Please check your password and confirmation password.'); }
+      if (!consentOk) { return showErr('Please accept the privacy notice to register.'); }
+
       const loc = locCtrl.getSelection();
-
-      if (fullName.length < 2) return showErr('Please enter your full name (at least 2 characters).');
-      if (!email || !email.includes('@') || !email.split('@')[1].includes('.')) return showErr('Please enter a valid email address.');
-      const mobileDigits = mobile.replace(/\D/g, '');
-      if (mobileDigits.length < 7 || mobileDigits.length > 15) return showErr('Please enter a valid mobile number (7 to 15 digits).');
-      if (!loc.state_name) return showErr('Please select your State.');
-      if (!loc.district_id) return showErr('Please select your District.');
-      if (loc.hasMandals && !loc.mandal_id) return showErr('Please select your Mandal / Municipality.');
-      if (loc.hasVillages && !loc.village_id) return showErr('Please select your Village / Locality.');
-      if (pw.length < 8) return showErr('Password must be at least 8 characters long.');
-      if (pw !== cpw) return showErr('Passwords do not match.');
-      if (!consent) return showErr('Please accept the privacy notice to register.');
-
-      btn.disabled = true;
-      btn.textContent = 'Creating account…';
+      regBtn.disabled = true;
+      regBtn.textContent = 'Creating account…';
       try {
+        // Note: Only confirmed region/address fields are saved; raw GPS coordinates are NOT stored here.
         const res = await SMX_API.post('/api/auth/register', {
-          full_name: fullName,
-          email,
-          mobile,
+          full_name: nameCheck.value,
+          email: emailCheck.value,
+          mobile: mobileCheck.value,
           preferred_language: document.getElementById('preferred_language').value,
           region_id: loc.region_id,
           state_name: loc.state_name,
@@ -216,16 +483,24 @@
           pincode: document.getElementById('pincode').value.trim() || null,
           ward_number: document.getElementById('ward_number').value.trim() || null,
           address: document.getElementById('address').value.trim() || null,
-          password: pw,
-          confirm_password: cpw,
-          consent_accepted: consent,
+          password: pwEl.value,
+          confirm_password: cpwEl.value,
+          consent_accepted: consentOk,
         });
         SMX_API.setSession(res.access_token, res.user);
         window.location.href = '/citizen/dashboard';
       } catch (err) {
-        showErr(err.message || 'Registration failed. Please review your details and try again.');
-        btn.disabled = false;
-        btn.textContent = 'Register Account';
+        const msg = err.message || 'Registration failed. Please review your details and try again.';
+        if (/email/i.test(msg)) {
+          SMX_UTILS.showFieldError(document.getElementById('email'), document.getElementById('email_error'), msg);
+        } else if (/mobile|phone/i.test(msg)) {
+          SMX_UTILS.showFieldError(document.getElementById('mobile'), document.getElementById('mobile_error'), msg);
+        } else if (/name/i.test(msg)) {
+          SMX_UTILS.showFieldError(document.getElementById('full_name'), document.getElementById('full_name_error'), msg);
+        }
+        showErr(msg);
+        checkFormReadySilent();
+        regBtn.textContent = 'Register Account';
       }
     });
   </script>

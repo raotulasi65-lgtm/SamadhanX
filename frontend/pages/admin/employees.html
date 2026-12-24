@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
-<body>
+<body data-portal="admin">
   <div id="smx-header"></div>
   <div class="dashboard-shell">
     <aside id="smx-sidebar"></aside>
@@ -24,7 +24,7 @@
         <h3>Add Department Member</h3>
         <form id="emp-form" class="mt-2">
           <div class="form-row">
-            <div class="form-group"><label class="form-label">Full Name *</label><input id="e-name" class="form-control" required></div>
+            <div class="form-group"><label class="form-label">Full Name *</label><input id="e-name" class="form-control" required><div id="e-name-error" class="field-error hidden" role="alert"></div></div>
             <div class="form-group"><label class="form-label">Employee Code *</label><input id="e-code" class="form-control" placeholder="EMP-XX-09" required></div>
           </div>
           <div class="form-row">
@@ -33,7 +33,7 @@
           </div>
           <div class="form-row">
             <div class="form-group"><label class="form-label">Designation *</label><input id="e-desig" class="form-control" value="Field Engineer" required></div>
-            <div class="form-group"><label class="form-label">Mobile</label><input id="e-mob" class="form-control"></div>
+            <div class="form-group"><label class="form-label">Mobile</label><input type="tel" id="e-mob" class="form-control" maxlength="16" placeholder="e.g. 9876543210 or +91 9876543210"><div id="e-mob-error" class="field-error hidden" role="alert"></div></div>
           </div>
           <button type="submit" class="btn btn-saffron btn-sm">Create Employee</button>
         </form>
@@ -85,16 +85,23 @@
         }));
       }
 
+      const admEmpNameVal = SMX_UTILS.attachNameValidation('e-name', { errorId: 'e-name-error', required: true });
+      const admEmpMobVal = SMX_UTILS.attachMobileValidation('e-mob', { errorId: 'e-mob-error', required: false });
+
       document.getElementById('emp-form').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const nc = admEmpNameVal.validate();
+        const mc = admEmpMobVal.validate();
+        if (!nc.ok) { document.getElementById('e-name').focus(); return; }
+        if (!mc.ok) { document.getElementById('e-mob').focus(); return; }
         try {
           await SMX_API.post('/api/admin/employees', {
-            full_name: document.getElementById('e-name').value.trim(),
+            full_name: nc.value,
             employee_code: document.getElementById('e-code').value.trim(),
             department_id: parseInt(document.getElementById('e-dept').value, 10),
             region_id: document.getElementById('e-reg').value ? parseInt(document.getElementById('e-reg').value, 10) : null,
             designation: document.getElementById('e-desig').value.trim(),
-            mobile: document.getElementById('e-mob').value.trim() || null,
+            mobile: mc.value || null,
           });
           e.target.reset();
           SMX_UTILS.toast('Department employee created.', 'success');

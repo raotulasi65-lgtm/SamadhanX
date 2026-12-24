@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: samadhanx
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: APP_ENV
+        value: development
+      - key: DEMO_MODE
+        value: "true"
+      - key: AI_AUTO_DOWNLOAD_MODEL
+        value: "false"
+      - key: AI_PRELOAD_ON_STARTUP
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true

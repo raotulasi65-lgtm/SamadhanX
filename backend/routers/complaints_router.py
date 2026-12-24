@@ -21,7 +21,7 @@ from backend.models import (
     User,
     Village,
 )
-from backend.routers.serializers import serialize_complaint_detail, serialize_complaint_summary
+from backend.routers.serializers import DEPT_STATUS_GROUPS, serialize_complaint_detail, serialize_complaint_summary
 from backend.schemas import (
     AdminTransferRequest,
     CitizenAdditionalInfoRequest,
@@ -276,6 +276,7 @@ def list_community_issues(
 @router.get("")
 def list_complaints(
     status_filter: Optional[str] = Query(default=None, alias="status"),
+    status_group: Optional[str] = Query(default=None),
     priority: Optional[str] = Query(default=None),
     region_id: Optional[int] = Query(default=None),
     department_id: Optional[int] = Query(default=None),
@@ -312,7 +313,9 @@ def list_complaints(
         if department_id:
             q = q.filter(Complaint.department_id == department_id)
 
-    if status_filter:
+    if status_group and status_group in DEPT_STATUS_GROUPS:
+        q = q.filter(Complaint.status.in_(DEPT_STATUS_GROUPS[status_group]))
+    elif status_filter:
         q = q.filter(Complaint.status == status_filter)
     if priority:
         q = q.filter(Complaint.priority == priority)
