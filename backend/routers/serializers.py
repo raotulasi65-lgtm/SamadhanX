@@ -150,17 +150,22 @@ def build_status_timeline(c: Complaint) -> List[Dict[str, Any]]:
 
     st = c.status or "Submitted"
     dept_done = bool(c.department_id)
+    emp_assignments = [a for a in (c.assignments or []) if a.employee_id is not None]
+    employee_assigned = bool(c.assigned_employee_id) or bool(emp_assignments)
     work_submitted = st == "Awaiting Officer Approval"
     resolved_done = st in ("Awaiting Citizen Verification", "Resolution Submitted", "Citizen-Verified Resolved")
     verified_done = st == "Citizen-Verified Resolved"
     is_reopened = st == "Reopened"
     work_started = st in ("In Progress", "Awaiting Additional Information", "Awaiting Officer Approval", "Escalated") or work_submitted or resolved_done or verified_done
 
-    # Determine exact state ('completed' | 'current' | 'reopened' | 'pending') for each of the 5 stages
+    # Determine exact state ('completed' | 'current' | 'reopened' | 'pending') for each of the 5 stages.
+    # Stage 2 ("Assigned to Department" / Officer assignment to field staff) is marked completed ONLY
+    # after an officer actually assigns an employee (or work has progressed), using the real assignment timestamp.
     s1_state = "completed"
-    s2_state = "completed" if dept_done else "current"
+    assigned_done = employee_assigned or work_started or resolved_done or verified_done
+    s2_state = "completed" if assigned_done else ("current" if dept_done else "pending")
 
-    if not dept_done:
+    if not assigned_done:
         s3_state, s4_state, s5_state = "pending", "pending", "pending"
     elif is_reopened:
         s3_state, s4_state, s5_state = "reopened", "pending", "pending"
@@ -170,12 +175,20 @@ def build_status_timeline(c: Complaint) -> List[Dict[str, Any]]:
         s3_state, s4_state, s5_state = "completed", "completed", "current"
     elif work_submitted:
         s3_state, s4_state, s5_state = "completed", "current", "pending"
-    elif work_started or dept_done:
+    elif work_started or employee_assigned:
         s3_state, s4_state, s5_state = "current", "pending", "pending"
     else:
         s3_state, s4_state, s5_state = "pending", "pending", "pending"
 
-    assigned_ts = (first_ts({"Assigned", "Transferred"}) or (c.created_at.isoformat() if dept_done and c.created_at else None)) if dept_done else None
+    emp_assign_ts = (
+        min((a.created_at for a in emp_assignments if a.created_at), default=None).isoformat()
+        if emp_assignments
+        else None
+    )
+    assigned_ts = (
+        emp_assign_ts
+        or (first_ts({"In Progress", "Awaiting Officer Approval", "Awaiting Citizen Verification", "Resolution Submitted", "Citizen-Verified Resolved"}) if assigned_done else None)
+    )
     in_prog_ts = (first_ts({"In Progress", "Reopened", "Awaiting Officer Approval"}) if (work_started or is_reopened) else None)
     # Use approved_at timestamp from latest approved resolution record if present
     approved_rec = next((r for r in (c.resolution_records or []) if getattr(r, "approval_status", None) == "approved" and getattr(r, "approved_at", None)), None)

@@ -15,17 +15,10 @@
     <div class="container" style="max-width:520px;">
       <div class="card">
         <h1 class="section-title" data-i18n="login_page_title">Portal Sign In</h1>
-        <p class="text-small text-secondary mb-2">Sign in with your Citizen, Regional Officer, or Administrator account.</p>
-
-        <div class="flex gap-1 mb-2" role="tablist" aria-label="Sign in method">
-          <button type="button" class="btn btn-primary btn-sm" id="tab-pw" style="flex:1;">Password Login</button>
-          <button type="button" class="btn btn-outline btn-sm" id="tab-otp" style="flex:1;">Login with Email OTP</button>
-        </div>
+        <p class="text-small text-secondary mb-2">Sign in with your Citizen, Regional Officer, or Administrator account credentials.</p>
 
         <div id="login-error" class="alert alert-danger hidden" role="alert"></div>
-        <div id="login-ok" class="alert alert-success hidden" role="status"></div>
 
-        <!-- Password Login Form -->
         <form id="login-form" novalidate>
           <div class="form-group">
             <label class="form-label" for="identifier">Email Address or Mobile Number <span class="req">*</span></label>
@@ -39,25 +32,6 @@
             </div>
           </div>
           <button type="submit" class="btn btn-primary" style="width:100%;" id="login-btn">Sign In</button>
-        </form>
-
-        <!-- Email OTP Login Form -->
-        <form id="otp-login-form" class="hidden" novalidate>
-          <div class="form-group">
-            <label class="form-label" for="otp-email">Registered Email Address <span class="req">*</span></label>
-            <div class="flex gap-1 flex-wrap">
-              <input type="email" id="otp-email" class="form-control" style="flex:1;min-width:200px;" autocomplete="email" required placeholder="Enter your registered email">
-              <button type="button" class="btn btn-primary btn-sm" id="send-login-otp-btn">Send OTP</button>
-            </div>
-            <div id="login-otp-cooldown" class="text-xs text-muted mt-1"></div>
-          </div>
-          <div id="login-otp-step" class="hidden">
-            <div class="form-group">
-              <label class="form-label" for="login-otp-code">6-Digit OTP <span class="req">*</span></label>
-              <input type="text" id="login-otp-code" class="form-control" maxlength="6" inputmode="numeric" placeholder="000000" style="letter-spacing:4px;font-weight:600;">
-            </div>
-            <button type="submit" class="btn btn-saffron" style="width:100%;" id="verify-login-otp-btn">Verify &amp; Sign In</button>
-          </div>
         </form>
 
         <div class="mt-2 text-small text-secondary" style="text-align:center;">
@@ -81,136 +55,48 @@
     SMX_LAYOUT.renderPublicFooter();
     SMX_UTILS.initPasswordToggles();
 
-    const errBox = document.getElementById('login-error');
-    const okBox = document.getElementById('login-ok');
-    const tabPw = document.getElementById('tab-pw');
-    const tabOtp = document.getElementById('tab-otp');
-    const pwForm = document.getElementById('login-form');
-    const otpForm = document.getElementById('otp-login-form');
-
-    function showErr(msg) { okBox.classList.add('hidden'); errBox.textContent = msg; errBox.classList.remove('hidden'); }
-    function showOk(msg) { errBox.classList.add('hidden'); okBox.textContent = msg; okBox.classList.remove('hidden'); }
-    function clearAlerts() { errBox.classList.add('hidden'); okBox.classList.add('hidden'); }
-
-    tabPw.addEventListener('click', () => {
-      clearAlerts();
-      tabPw.className = 'btn btn-primary btn-sm';
-      tabOtp.className = 'btn btn-outline btn-sm';
-      pwForm.classList.remove('hidden');
-      otpForm.classList.add('hidden');
-    });
-    tabOtp.addEventListener('click', () => {
-      clearAlerts();
-      tabOtp.className = 'btn btn-primary btn-sm';
-      tabPw.className = 'btn btn-outline btn-sm';
-      otpForm.classList.remove('hidden');
-      pwForm.classList.add('hidden');
-    });
-
-    async function completeLogin(res) {
-      SMX_API.setSession(res.access_token, res.user);
-      if (res.user && res.user.role === 'citizen') {
-        const savedLang = localStorage.getItem('samadhanx_lang');
-        if (!savedLang && res.user.preferred_language) {
-          localStorage.setItem('samadhanx_lang', res.user.preferred_language);
-        } else if (savedLang && savedLang !== res.user.preferred_language) {
-          try {
-            const updated = await SMX_API.put('/api/auth/profile', { preferred_language: savedLang });
-            SMX_API.setSession(res.access_token, updated);
-          } catch {}
-        }
-      }
-      const nextUrl = SMX_UTILS.getQueryParam('next');
-      if (nextUrl && nextUrl.startsWith('/') && !nextUrl.startsWith('//')) {
-        window.location.href = nextUrl;
-        return;
-      }
-      const role = res.user.role;
-      window.location.href = role === 'admin' ? '/admin/dashboard' : role === 'officer' ? '/officer/dashboard' : '/citizen/dashboard';
-    }
-
-    pwForm.addEventListener('submit', async (e) => {
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      clearAlerts();
+      const errBox = document.getElementById('login-error');
       const btn = document.getElementById('login-btn');
       const identifier = document.getElementById('identifier').value.trim();
       const password = document.getElementById('password').value;
 
+      errBox.classList.add('hidden');
       if (!identifier || !password) {
-        return showErr('Please enter both your email/mobile number and password.');
+        errBox.textContent = 'Please enter both your email/mobile number and password.';
+        errBox.classList.remove('hidden');
+        return;
       }
+
       btn.disabled = true;
       btn.textContent = 'Signing in…';
       try {
         const res = await SMX_API.post('/api/auth/login', { identifier, password });
-        await completeLogin(res);
-      } catch (err) {
-        showErr(err.message || 'Sign in failed. Please check your credentials and try again.');
-        btn.disabled = false;
-        btn.textContent = 'Sign In';
-      }
-    });
-
-    const sendOtpBtn = document.getElementById('send-login-otp-btn');
-    const otpCooldownEl = document.getElementById('login-otp-cooldown');
-    let cdTimer = null;
-
-    function startCd(sec) {
-      if (cdTimer) clearInterval(cdTimer);
-      let rem = sec;
-      sendOtpBtn.disabled = true;
-      const tick = () => {
-        if (rem <= 0) {
-          clearInterval(cdTimer);
-          sendOtpBtn.disabled = false;
-          sendOtpBtn.textContent = 'Resend OTP';
-          otpCooldownEl.textContent = '';
+        SMX_API.setSession(res.access_token, res.user);
+        if (res.user && res.user.role === 'citizen') {
+          const savedLang = localStorage.getItem('samadhanx_lang');
+          if (!savedLang && res.user.preferred_language) {
+            localStorage.setItem('samadhanx_lang', res.user.preferred_language);
+          } else if (savedLang && savedLang !== res.user.preferred_language) {
+            try {
+              const updated = await SMX_API.put('/api/auth/profile', { preferred_language: savedLang });
+              SMX_API.setSession(res.access_token, updated);
+            } catch {}
+          }
+        }
+        const nextUrl = SMX_UTILS.getQueryParam('next');
+        if (nextUrl && nextUrl.startsWith('/') && !nextUrl.startsWith('//')) {
+          window.location.href = nextUrl;
           return;
         }
-        otpCooldownEl.textContent = `Resend available in ${rem}s`;
-        rem -= 1;
-      };
-      tick();
-      cdTimer = setInterval(tick, 1000);
-    }
-
-    sendOtpBtn.addEventListener('click', async () => {
-      clearAlerts();
-      const email = document.getElementById('otp-email').value.trim().toLowerCase();
-      const chk = SMX_UTILS.validateEmailAddress(email, { required: true });
-      if (!chk.ok) return showErr(chk.error);
-
-      sendOtpBtn.disabled = true;
-      sendOtpBtn.textContent = 'Sending…';
-      try {
-        const res = await SMX_API.post('/api/auth/login/send-otp', { email: chk.value });
-        document.getElementById('login-otp-step').classList.remove('hidden');
-        showOk(res.message || 'Login OTP sent to your email.');
-        startCd(res.cooldown_seconds || 60);
-        document.getElementById('login-otp-code').focus();
+        const role = res.user.role;
+        window.location.href = role === 'admin' ? '/admin/dashboard' : role === 'officer' ? '/officer/dashboard' : '/citizen/dashboard';
       } catch (err) {
-        showErr(err.message || 'Could not send login OTP.');
-        sendOtpBtn.disabled = false;
-        sendOtpBtn.textContent = 'Send OTP';
-      }
-    });
-
-    otpForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      clearAlerts();
-      const email = document.getElementById('otp-email').value.trim().toLowerCase();
-      const otp = document.getElementById('login-otp-code').value.trim();
-      if (!/^\d{6}$/.test(otp)) return showErr('Please enter the 6-digit OTP.');
-      const vBtn = document.getElementById('verify-login-otp-btn');
-      vBtn.disabled = true;
-      vBtn.textContent = 'Verifying…';
-      try {
-        const res = await SMX_API.post('/api/auth/login/verify-otp', { email, otp });
-        await completeLogin(res);
-      } catch (err) {
-        showErr(err.message || 'Incorrect verification code.');
-        vBtn.disabled = false;
-        vBtn.textContent = 'Verify & Sign In';
+        errBox.textContent = err.message || 'Sign in failed. Please check your credentials and try again.';
+        errBox.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
       }
     });
   </script>

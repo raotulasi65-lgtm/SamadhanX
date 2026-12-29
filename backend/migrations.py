@@ -13,6 +13,7 @@ from backend.auth import hash_password
 from backend.database import Base, SessionLocal, engine
 from backend.models import (
     CitizenProfile,
+    CitizenVerification,
     Complaint,
     ComplaintAIAnalysis,
     ComplaintAssignment,
@@ -26,6 +27,7 @@ from backend.models import (
     Mandal,
     OfficerProfile,
     Region,
+    ResolutionRecord,
     User,
     Village,
     utcnow,
@@ -718,38 +720,45 @@ def _ensure_reference_data(db: Session) -> None:
 
     # 5. Ensure dedicated department officer login accounts exist for the 5 major departments
     for email, mobile, full_name, emp_code, desig, dcode, rcode in FIVE_DEPT_OFFICERS:
-        if db.query(User).filter(User.email == email).first():
-            continue
         dept = existing_depts.get(dcode)
         reg = regions_by_code.get(rcode)
         if not dept:
             continue
-        if db.query(User).filter(User.mobile == mobile).first():
-            mobile = None
-        u = User(
-            email=email,
-            mobile=mobile,
-            full_name=full_name,
-            password_hash=hash_password("Officer@123"),
-            role="officer",
-            is_active=True,
-            consent_accepted=True,
-            consent_accepted_at=utcnow(),
-        )
-        db.add(u)
-        db.flush()
-        if db.query(OfficerProfile).filter(OfficerProfile.employee_code == emp_code).first():
-            emp_code = f"{emp_code}-{u.id}"
-        db.add(
-            OfficerProfile(
-                user_id=u.id,
-                employee_code=emp_code,
-                designation=desig,
-                department_id=dept.id,
-                region_id=reg.id if reg else None,
-                is_available=True,
+        u = db.query(User).filter(User.email == email).first()
+        if not u:
+            if db.query(User).filter(User.mobile == mobile).first():
+                mobile = None
+            u = User(
+                email=email,
+                mobile=mobile,
+                full_name=full_name,
+                password_hash=hash_password("Officer@123"),
+                role="officer",
+                is_active=True,
+                is_email_verified=True,
+                consent_accepted=True,
+                consent_accepted_at=utcnow(),
             )
-        )
+            db.add(u)
+            db.flush()
+        else:
+            u.role = "officer"
+            u.is_active = True
+            if not u.password_hash:
+                u.password_hash = hash_password("Officer@123")
+        if not db.query(OfficerProfile).filter(OfficerProfile.user_id == u.id).first():
+            if db.query(OfficerProfile).filter(OfficerProfile.employee_code == emp_code).first():
+                emp_code = f"{emp_code}-{u.id}"
+            db.add(
+                OfficerProfile(
+                    user_id=u.id,
+                    employee_code=emp_code,
+                    designation=desig,
+                    department_id=dept.id,
+                    region_id=reg.id if reg else None,
+                    is_available=True,
+                )
+            )
 
     # 6. Ensure one field employee login per core department for end-to-end Submit Completed Work RBAC
     first_emp_by_dept = {
@@ -831,7 +840,7 @@ def _ensure_demo_users_and_clusters(
             ))
         citizens.append(u)
 
-    if db.query(Complaint).count() > 0 or not citizens:
+    if not citizens:
         return
 
     cats_by_code = {c.code: c for c in db.query(ComplaintCategory).all()}
@@ -839,10 +848,16 @@ def _ensure_demo_users_and_clusters(
     for op in db.query(OfficerProfile).all():
         if op.department_id and op.department_id not in officers_by_dept:
             officers_by_dept[op.department_id] = op.user_id
+    emps_by_dept = {}
+    for emp in db.query(DepartmentEmployee).all():
+        if emp.department_id and emp.department_id not in emps_by_dept:
+            emps_by_dept[emp.department_id] = emp
 
-    # Each core department gets:
-    #   - 3 complaints from 3 DIFFERENT citizens in the SAME locality (clustered together)
-    #   - 2 additional distinct complaints with varied AI-computed priorities (Urgent/High/Medium/Low)
+    # Each of the 5 core departments gets 10 complaints (50 total) from 5 different citizens:
+    #   - 3 clustered complaints (same locality, same issue, 3 different citizens)
+    #   - 2 Waiting for Citizen Approval (Awaiting Citizen Verification)
+    #   - 3 Completed with past dates (Citizen-Verified Resolved)
+    #   - 2 individual active complaints (Assigned / In Progress, varied AI priorities)
     dept_specs = [
         {
             "dept_code": "WATER",
@@ -859,8 +874,13 @@ def _ensure_demo_users_and_clusters(
                 (2, "No drinking water due to pipe burst", "Broken main water line in Madhurawada stopped drinking water supply for our entire lane for two days.", "Assigned"),
             ],
             "others": [
-                (3, "Contaminated tap water near school", "Drinking water from the tap is muddy with sewage contamination smell; children at school are falling sick.", "Assigned", "Gajuwaka, Visakhapatnam", "Gajuwaka"),
-                (4, "Notice board missing at water tank", "Routine maintenance schedule notice board at the community water tank is faded and needs repainting.", "In Progress", "Bheemunipatnam, Visakhapatnam", "Bheemunipatnam"),
+                (3, "Contaminated tap water near school", "Drinking water from the tap is muddy with sewage contamination smell; children at school are falling sick.", "Assigned", "Gajuwaka, Visakhapatnam", "Gajuwaka", 2),
+                (4, "Notice board missing at water tank", "Routine maintenance schedule notice board at the community water tank is faded and needs repainting.", "In Progress", "Bheemunipatnam, Visakhapatnam", "Bheemunipatnam", 3),
+                (0, "Valve chamber leakage repaired", "Underground gate valve chamber near PM Palem was leaking continuously.", "Awaiting Citizen Verification", "PM Palem, Visakhapatnam", "PM Palem", 4),
+                (2, "Community borewell pump restored", "Neighborhood hand-pump and community borewell motor stopped working.", "Awaiting Citizen Verification", "Kommadi, Visakhapatnam", "Kommadi", 3),
+                (1, "Broken community tap fixed", "Public drinking water tap near primary school was broken and wasting water.", "Citizen-Verified Resolved", "Rushikonda, Visakhapatnam", "Rushikonda", 12),
+                (3, "Low water pressure resolved", "Overhead tank supply pressure dropped sharply for upper-floor households.", "Citizen-Verified Resolved", "Madhurawada, Visakhapatnam", "Madhurawada", 9),
+                (4, "Cracked standpost riser pipe replaced", "Standpost riser pipe near bus shelter cracked and leaked.", "Citizen-Verified Resolved", "Auto Nagar, Visakhapatnam", "Auto Nagar", 7),
             ],
         },
         {
@@ -878,8 +898,13 @@ def _ensure_demo_users_and_clusters(
                 (3, "Live electrical sparks near shops", "Electrical transformer at Gajuwaka junction emits sparks every evening causing voltage surge.", "Assigned"),
             ],
             "others": [
-                (0, "Fallen live electric wire on road", "Live electric wire snapped and fell near pedestrians causing immediate electrocution danger.", "Assigned", "Madhurawada, Visakhapatnam", "Madhurawada"),
-                (4, "Blinking streetlight outside park", "Corner LED street lamp outside the walking park blinks occasionally at night.", "In Progress", "Bheemunipatnam, Visakhapatnam", "Bheemunipatnam"),
+                (0, "Fallen live electric wire on road", "Live electric wire snapped and fell near pedestrians causing immediate electrocution danger.", "Assigned", "Madhurawada, Visakhapatnam", "Madhurawada", 1),
+                (4, "Blinking streetlight outside park", "Corner LED street lamp outside the walking park blinks occasionally at night.", "In Progress", "Bheemunipatnam, Visakhapatnam", "Bheemunipatnam", 3),
+                (1, "Broken fuse box cover replaced", "Roadside feeder pillar door was missing near the market.", "Awaiting Citizen Verification", "Kurmannapalem, Visakhapatnam", "Kurmannapalem", 4),
+                (3, "Sagging overhead wire tightened", "Loose service wire was hanging low over the narrow street entrance.", "Awaiting Citizen Verification", "Gajuwaka, Visakhapatnam", "Gajuwaka", 3),
+                (0, "Leaning electric pole straightened", "Concrete electricity pole tilted badly after strong winds.", "Citizen-Verified Resolved", "Bheemili, Visakhapatnam", "Bheemili", 14),
+                (2, "Single-phase power outage restored", "Half the residential lane had a dead phase since midnight.", "Citizen-Verified Resolved", "Auto Nagar, Visakhapatnam", "Auto Nagar", 10),
+                (4, "Dark lane LED lamps replaced", "Twelve LED pole lights along the walking stretch were off.", "Citizen-Verified Resolved", "Madhurawada, Visakhapatnam", "Madhurawada", 6),
             ],
         },
         {
@@ -897,8 +922,13 @@ def _ensure_demo_users_and_clusters(
                 (4, "Sanitation waste rotting near homes", "Municipal garbage has piled up at Benz Circle lane without sweeping for five days.", "Assigned"),
             ],
             "others": [
-                (0, "Open manhole and sewage overflow", "Open manhole cover on the main walking path with raw sewage overflowing into nearby houses.", "Assigned", "Patamata, Vijayawada", "Patamata"),
-                (1, "Damaged compost bin lid", "Minor crack on the plastic lid of the park segregation bin.", "In Progress", "Gunadala, Vijayawada", "Gunadala"),
+                (0, "Open manhole and sewage overflow", "Open manhole cover on the main walking path with raw sewage overflowing into nearby houses.", "Assigned", "Patamata, Vijayawada", "Patamata", 1),
+                (1, "Damaged compost bin lid", "Minor crack on the plastic lid of the park segregation bin.", "In Progress", "Gunadala, Vijayawada", "Gunadala", 2),
+                (2, "Blocked stormwater drain cleared", "Plastic bottles and silt blocked the roadside drain.", "Awaiting Citizen Verification", "Benz Circle, Vijayawada", "Benz Circle", 4),
+                (4, "Market waste dump cleared", "Decomposing vegetable waste piled behind the market stalls.", "Awaiting Citizen Verification", "Patamata, Vijayawada", "Patamata", 3),
+                (0, "Clogged culvert grate cleaned", "Iron grill over street culvert was packed with dry leaves and mud.", "Citizen-Verified Resolved", "Gunadala, Vijayawada", "Gunadala", 13),
+                (1, "Public toilet block sanitized", "Community toilet block near bus stop lacked water and daily cleaning.", "Citizen-Verified Resolved", "Ibrahimpatnam, Vijayawada", "Ibrahimpatnam", 9),
+                (3, "Silt pile removed from road edge", "Desilted drain mud was left along the road edge.", "Citizen-Verified Resolved", "Kondapalli, Vijayawada", "Kondapalli", 6),
             ],
         },
         {
@@ -916,8 +946,13 @@ def _ensure_demo_users_and_clusters(
                 (4, "Road potholes flooded with rainwater", "Large potholes in Arundelpet are hidden under rainwater and damaging two-wheelers daily.", "Assigned"),
             ],
             "others": [
-                (1, "Collapsed culvert bridge railing", "Bridge guardrail collapsed leaving an open drop beside the busy road.", "Assigned", "Brodipet, Guntur", "Brodipet"),
-                (3, "Faded zebra crossing paint", "Zebra crossing paint outside the library has faded and needs minor repainting.", "In Progress", "Pattabhipuram, Guntur", "Pattabhipuram"),
+                (1, "Collapsed culvert bridge railing", "Bridge guardrail collapsed leaving an open drop beside the busy road.", "Assigned", "Brodipet, Guntur", "Brodipet", 1),
+                (3, "Faded zebra crossing paint", "Zebra crossing paint outside the library has faded and needs minor repainting.", "In Progress", "Pattabhipuram, Guntur", "Pattabhipuram", 2),
+                (0, "Unfilled trench patch concreted", "Pipe-laying trench cut across the lane was left unfilled.", "Awaiting Citizen Verification", "Arundelpet, Guntur", "Arundelpet", 4),
+                (2, "Broken footpath tiles replaced", "Concrete walkway tiles cracked unevenly for elderly pedestrians.", "Awaiting Citizen Verification", "Mangalagiri, Guntur", "Mangalagiri", 3),
+                (1, "Damaged speed breaker repaired", "Chipped concrete speed hump with exposed steel edge repaired.", "Citizen-Verified Resolved", "Tadepalli, Guntur", "Tadepalli", 15),
+                (3, "Missing curve warning sign installed", "Warning board near railway underpass had fallen down.", "Citizen-Verified Resolved", "Brodipet, Guntur", "Brodipet", 11),
+                (4, "Sunken cross-drain grill leveled", "Iron cross-road drainage grill dipped below road level.", "Citizen-Verified Resolved", "Pattabhipuram, Guntur", "Pattabhipuram", 8),
             ],
         },
         {
@@ -935,8 +970,13 @@ def _ensure_demo_users_and_clusters(
                 (4, "Stagnant water breeding dengue mosquitoes", "Open stagnant plot in Alipiri is full of mosquito larvae causing fever cases among children.", "Assigned"),
             ],
             "others": [
-                (0, "Clinic medicine shortage", "Primary health clinic is out of fever medicines and oral rehydration packets; urgent restock needed.", "Assigned", "Korlagunta, Tirupati", "Korlagunta"),
-                (2, "Broken waiting bench at dispensary", "One wooden waiting bench at the outpatient clinic has a loose leg and needs minor repair.", "In Progress", "KT Road, Tirupati", "KT Road"),
+                (0, "Clinic medicine shortage", "Primary health clinic is out of fever medicines and oral rehydration packets; urgent restock needed.", "Assigned", "Korlagunta, Tirupati", "Korlagunta", 1),
+                (2, "Broken waiting bench at dispensary", "One wooden waiting bench at the outpatient clinic has a loose leg and needs minor repair.", "In Progress", "KT Road, Tirupati", "KT Road", 2),
+                (1, "Larvicide spraying completed", "Anti-larval spraying requested along the canal-side lane.", "Awaiting Citizen Verification", "Chandragiri, Tirupati", "Chandragiri", 4),
+                (3, "Clinic washroom water restored", "Primary health center outpatient restroom lacked running water.", "Awaiting Citizen Verification", "Renigunta, Tirupati", "Renigunta", 3),
+                (0, "Water chlorine testing completed", "Families requested immediate drinking water chlorine checks.", "Citizen-Verified Resolved", "Alipiri, Tirupati", "Alipiri", 14),
+                (2, "Bio-waste bins sanitized", "Dispensary waste container needed proper sealed disposal.", "Citizen-Verified Resolved", "Korlagunta, Tirupati", "Korlagunta", 9),
+                (4, "Maternity ward ceiling fans repaired", "Two ceiling fans in postnatal waiting hall stopped working.", "Citizen-Verified Resolved", "Srikalahasti, Tirupati", "Srikalahasti", 7),
             ],
         },
     ]
@@ -951,41 +991,49 @@ def _ensure_demo_users_and_clusters(
         if not dept or not reg:
             continue
         officer_id = officers_by_dept.get(dept.id)
+        dept_emp = emps_by_dept.get(dept.id)
 
-        cluster = ComplaintCluster(
-            cluster_code=f"CLU-2026-{clu_seq:04d}",
-            title=spec["cluster_title"],
-            category_id=cat.id if cat else None,
-            department_id=dept.id,
-            region_id=reg.id,
-            locality_name=spec["locality"],
-            priority="Urgent" if spec["dept_code"] in ("ELECTRICITY", "HEALTH") else "High",
-            status="Active",
-            complaint_count=len(spec["clustered"]),
-            avg_similarity=0.84,
-            summary=f"{len(spec['clustered'])} different citizens in {spec['locality']} reported the same issue. Grouped automatically for faster single-team resolution.",
-            created_at=now - timedelta(days=2),
-            updated_at=now - timedelta(hours=4),
-        )
-        db.add(cluster)
-        db.flush()
+        clu_code = f"CLU-2026-{clu_seq:04d}"
         clu_seq += 1
+        cluster = db.query(ComplaintCluster).filter(ComplaintCluster.cluster_code == clu_code).first()
+        if not cluster:
+            cluster = ComplaintCluster(
+                cluster_code=clu_code,
+                title=spec["cluster_title"],
+                category_id=cat.id if cat else None,
+                department_id=dept.id,
+                region_id=reg.id,
+                locality_name=spec["locality"],
+                priority="Urgent" if spec["dept_code"] in ("ELECTRICITY", "HEALTH") else "High",
+                status="Active",
+                complaint_count=len(spec["clustered"]),
+                avg_similarity=0.84,
+                summary=f"{len(spec['clustered'])} different citizens in {spec['locality']} reported the same issue. Grouped automatically for faster single-team resolution.",
+                created_at=now - timedelta(days=2),
+                updated_at=now - timedelta(hours=4),
+            )
+            db.add(cluster)
+            db.flush()
 
         clustered_objs = []
         for idx_c, (cit_idx, title, desc, st) in enumerate(spec["clustered"]):
             cit = citizens[cit_idx % len(citizens)]
+            code = f"SMX-DEMO-{comp_seq:05d}"
+            comp_seq += 1
+            existing_c = db.query(Complaint).filter(Complaint.complaint_code == code).first()
+            if existing_c:
+                clustered_objs.append(existing_c)
+                continue
             pri, pri_reason = ai_engine.suggest_priority(
                 f"{title}. {desc}",
                 cat.default_priority if cat else "Medium",
                 affected_people_estimate=120,
                 issue_duration_days=4,
             )
-            # Elevate cluster-linked complaint to at least High
             if pri in ("Low", "Medium"):
                 pri = "High"
                 pri_reason = f"{pri_reason} Elevated to High because {len(spec['clustered'])} citizens in {spec['locality']} reported the same issue."
-            code = f"SMX-DEMO-{comp_seq:05d}"
-            comp_seq += 1
+            created_at = now - timedelta(days=2, hours=idx_c)
             comp = Complaint(
                 complaint_code=code,
                 citizen_id=cit.id,
@@ -1002,14 +1050,15 @@ def _ensure_demo_users_and_clusters(
                 category_id=cat.id if cat else None,
                 department_id=dept.id,
                 assigned_officer_id=officer_id,
+                assigned_employee_id=dept_emp.id if (dept_emp and st == "In Progress") else None,
                 cluster_id=cluster.id,
                 status=st,
                 priority=pri,
                 is_demo=True,
-                due_date=now + timedelta(days=dept.sla_days or 5),
-                estimated_resolution_date=now + timedelta(days=dept.sla_days or 5),
-                last_public_note=f"Grouped under {cluster.cluster_code} and assigned to {dept.name}.",
-                created_at=now - timedelta(days=2, hours=idx_c),
+                due_date=created_at + timedelta(days=dept.sla_days or 5),
+                estimated_resolution_date=created_at + timedelta(days=dept.sla_days or 5),
+                last_public_note=f"Grouped under {cluster.cluster_code} and routed to {dept.name}.",
+                created_at=created_at,
                 updated_at=now - timedelta(hours=4),
             )
             db.add(comp)
@@ -1035,54 +1084,61 @@ def _ensure_demo_users_and_clusters(
                 department_id=dept.id,
                 region_id=reg.id,
                 officer_id=officer_id,
-                assignment_type="auto_ai",
+                employee_id=dept_emp.id if (dept_emp and st == "In Progress") else None,
+                assignment_type="officer_to_employee" if (dept_emp and st == "In Progress") else "auto_ai",
+                employee_status="Working" if st == "In Progress" else None,
                 reason=f"Assigned to {dept.name} (Priority: {pri})",
                 is_current=True,
+                created_at=created_at + timedelta(hours=2) if st == "In Progress" else created_at,
             ))
             db.add(ComplaintStatusHistory(
-                complaint_id=comp.id,
-                from_status=None,
-                to_status="Submitted",
-                changed_by_id=cit.id,
-                changed_by_role="citizen",
-                note="Complaint submitted by citizen.",
-                is_public=True,
-                created_at=now - timedelta(days=2, hours=idx_c),
+                complaint_id=comp.id, from_status=None, to_status="Submitted",
+                changed_by_id=cit.id, changed_by_role="citizen",
+                note="Complaint submitted by citizen.", is_public=True, created_at=created_at,
             ))
-            db.add(ComplaintStatusHistory(
-                complaint_id=comp.id,
-                from_status="Submitted",
-                to_status=st,
-                changed_by_role="system",
-                note=f"Routed to {dept.name} and grouped in {cluster.cluster_code}.",
-                is_public=True,
-                created_at=now - timedelta(days=1, hours=idx_c),
-            ))
+            if st == "In Progress":
+                db.add(ComplaintStatusHistory(
+                    complaint_id=comp.id, from_status="Assigned", to_status="In Progress",
+                    changed_by_id=officer_id, changed_by_role="officer",
+                    note=f"Assigned to field staff in {dept.name}.", is_public=True, created_at=created_at + timedelta(hours=2),
+                ))
             clustered_objs.append(comp)
 
         if len(clustered_objs) >= 2:
             base_c = clustered_objs[0]
             for other_c in clustered_objs[1:]:
-                db.add(DuplicateMatch(
-                    source_complaint_id=other_c.id,
-                    matched_complaint_id=base_c.id,
-                    similarity_score=0.84,
-                    same_region=True,
-                    same_category=True,
-                    match_method="same_locality_semantic_cluster",
-                    review_status="confirmed_cluster",
-                ))
+                if not db.query(DuplicateMatch).filter(
+                    DuplicateMatch.source_complaint_id == other_c.id,
+                    DuplicateMatch.matched_complaint_id == base_c.id,
+                ).first():
+                    db.add(DuplicateMatch(
+                        source_complaint_id=other_c.id,
+                        matched_complaint_id=base_c.id,
+                        similarity_score=0.84,
+                        same_region=True,
+                        same_category=True,
+                        match_method="same_locality_semantic_cluster",
+                        review_status="confirmed_cluster",
+                    ))
 
-        for cit_idx, title, desc, st, loc_text, village in spec["others"]:
+        for cit_idx, title, desc, st, loc_text, village, days_ago in spec["others"]:
             cit = citizens[cit_idx % len(citizens)]
+            code = f"SMX-DEMO-{comp_seq:05d}"
+            comp_seq += 1
+            if db.query(Complaint).filter(Complaint.complaint_code == code).first():
+                continue
             pri, pri_reason = ai_engine.suggest_priority(
                 f"{title}. {desc}",
                 cat.default_priority if cat else "Medium",
                 affected_people_estimate=None,
                 issue_duration_days=None,
             )
-            code = f"SMX-DEMO-{comp_seq:05d}"
-            comp_seq += 1
+            created_at = now - timedelta(days=days_ago)
+            assigned_at = created_at + timedelta(hours=3)
+            approved_at = created_at + timedelta(days=1, hours=4)
+            resolved_at = (created_at + timedelta(days=2)) if st == "Citizen-Verified Resolved" else None
+
+            needs_emp = st in ("In Progress", "Awaiting Citizen Verification", "Citizen-Verified Resolved")
             comp = Complaint(
                 complaint_code=code,
                 citizen_id=cit.id,
@@ -1099,14 +1155,16 @@ def _ensure_demo_users_and_clusters(
                 category_id=cat.id if cat else None,
                 department_id=dept.id,
                 assigned_officer_id=officer_id,
+                assigned_employee_id=dept_emp.id if (dept_emp and needs_emp) else None,
                 status=st,
                 priority=pri,
                 is_demo=True,
-                due_date=now + timedelta(days=dept.sla_days or 5),
-                estimated_resolution_date=now + timedelta(days=dept.sla_days or 5),
-                last_public_note=f"Assigned to {dept.name}.",
-                created_at=now - timedelta(days=1),
-                updated_at=now - timedelta(hours=2),
+                due_date=created_at + timedelta(days=dept.sla_days or 5),
+                estimated_resolution_date=created_at + timedelta(days=dept.sla_days or 5),
+                resolved_at=resolved_at,
+                last_public_note=f"Status: {st}",
+                created_at=created_at,
+                updated_at=resolved_at or approved_at,
             )
             db.add(comp)
             db.flush()
@@ -1131,26 +1189,56 @@ def _ensure_demo_users_and_clusters(
                 department_id=dept.id,
                 region_id=reg.id,
                 officer_id=officer_id,
-                assignment_type="auto_ai",
+                employee_id=dept_emp.id if (dept_emp and needs_emp) else None,
+                assignment_type="officer_to_employee" if needs_emp else "auto_ai",
+                employee_status="Completed" if st in ("Awaiting Citizen Verification", "Citizen-Verified Resolved") else ("Working" if st == "In Progress" else None),
                 reason=f"Assigned to {dept.name} (Priority: {pri})",
                 is_current=True,
+                created_at=assigned_at if needs_emp else created_at,
             ))
             db.add(ComplaintStatusHistory(
-                complaint_id=comp.id,
-                from_status=None,
-                to_status="Submitted",
-                changed_by_id=cit.id,
-                changed_by_role="citizen",
-                note="Complaint submitted by citizen.",
-                is_public=True,
-                created_at=now - timedelta(days=1),
+                complaint_id=comp.id, from_status=None, to_status="Submitted",
+                changed_by_id=cit.id, changed_by_role="citizen",
+                note="Complaint submitted by citizen.", is_public=True, created_at=created_at,
             ))
-            db.add(ComplaintStatusHistory(
-                complaint_id=comp.id,
-                from_status="Submitted",
-                to_status=st,
-                changed_by_role="system",
-                note=f"Routed to {dept.name}.",
-                is_public=True,
-                created_at=now - timedelta(hours=18),
-            ))
+            if needs_emp:
+                db.add(ComplaintStatusHistory(
+                    complaint_id=comp.id, from_status="Assigned", to_status="In Progress",
+                    changed_by_id=officer_id, changed_by_role="officer",
+                    note="Officer assigned field staff to inspect and resolve.", is_public=True, created_at=assigned_at,
+                ))
+            if st in ("Awaiting Citizen Verification", "Citizen-Verified Resolved"):
+                db.add(ResolutionRecord(
+                    complaint_id=comp.id,
+                    submitted_by_officer_id=officer_id,
+                    employee_id=dept_emp.id if dept_emp else None,
+                    explanation=f"Field inspection and repair completed for: {title}.",
+                    work_completed=f"Resolved on site at {loc_text}.",
+                    submission_type="employee_submission",
+                    approval_status="approved",
+                    approved_by_officer_id=officer_id,
+                    approved_at=approved_at,
+                    submitted_by_employee_name=dept_emp.full_name if dept_emp else "Field Engineer",
+                    citizen_verified=(st == "Citizen-Verified Resolved"),
+                    resolution_date=approved_at,
+                    created_at=approved_at - timedelta(hours=2),
+                ))
+                db.add(ComplaintStatusHistory(
+                    complaint_id=comp.id, from_status="In Progress", to_status="Awaiting Citizen Verification",
+                    changed_by_id=officer_id, changed_by_role="officer",
+                    note="Officer approved completed work. Waiting for citizen confirmation.", is_public=True, created_at=approved_at,
+                ))
+            if st == "Citizen-Verified Resolved":
+                db.add(ComplaintStatusHistory(
+                    complaint_id=comp.id, from_status="Awaiting Citizen Verification", to_status="Citizen-Verified Resolved",
+                    changed_by_id=cit.id, changed_by_role="citizen",
+                    note="Citizen confirmed that the issue is resolved.", is_public=True, created_at=resolved_at,
+                ))
+                db.add(CitizenVerification(
+                    complaint_id=comp.id,
+                    citizen_id=cit.id,
+                    is_resolved=True,
+                    satisfaction_rating=5,
+                    feedback_comment="Verified on site. Problem is completely fixed.",
+                    created_at=resolved_at,
+                ))
