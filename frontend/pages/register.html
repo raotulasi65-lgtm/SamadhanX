@@ -300,8 +300,20 @@
     (async () => {
       try {
         const st = await SMX_API.get('/api/auth/gmail/status');
-        gmailVerificationRequired = st.verification_required !== false;
-      } catch {}
+        gmailVerificationRequired = Boolean(st.email_delivery_configured && st.verification_required);
+        if (!st.email_delivery_configured) {
+          sendOtpBtn.classList.add('hidden');
+          gmailBadge.textContent = 'Format Checked';
+          gmailBadge.className = 'badge badge-info';
+          setOtpStatus('Email format will be validated now. Inbox verification link activates when email delivery is enabled.', 'var(--text-secondary)');
+          checkFormReadySilent();
+        }
+      } catch {
+        gmailVerificationRequired = false;
+        sendOtpBtn.classList.add('hidden');
+        gmailBadge.classList.add('hidden');
+        checkFormReadySilent();
+      }
     })();
 
     const locCtrl = SMX_UTILS.initCascadingLocation({

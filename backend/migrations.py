@@ -12,10 +12,17 @@ from sqlalchemy.orm import Session
 from backend.auth import hash_password
 from backend.database import Base, SessionLocal, engine
 from backend.models import (
+    CitizenProfile,
+    Complaint,
+    ComplaintAIAnalysis,
+    ComplaintAssignment,
     ComplaintCategory,
+    ComplaintCluster,
+    ComplaintStatusHistory,
     Department,
     DepartmentEmployee,
     District,
+    DuplicateMatch,
     Mandal,
     OfficerProfile,
     Region,
@@ -774,3 +781,376 @@ def _ensure_reference_data(db: Session) -> None:
             db.add(eu)
             db.flush()
         emp.user_id = eu.id
+
+    # 7. Seed demo citizen accounts + realistic per-department complaints & same-locality clusters
+    #    ONLY when no complaints exist yet (never touches or duplicates existing complaints).
+    _ensure_demo_users_and_clusters(db, existing_depts, regions_by_code)
+
+
+def _ensure_demo_users_and_clusters(
+    db: Session,
+    existing_depts: dict,
+    regions_by_code: dict,
+) -> None:
+    from datetime import timedelta
+    from backend.services.ai_service import ai_engine
+
+    demo_citizens_spec = [
+        ("citizen.aarav@example.com", "9820000001", "Aarav Mehta", "en", "NORTH"),
+        ("citizen.keerthi@example.com", "9820000002", "Keerthi Naidu", "te", "NORTH"),
+        ("citizen.pooja@example.com", "9820000003", "Pooja Sharma", "hi", "SOUTH"),
+        ("citizen.karthik@example.com", "9820000004", "Karthik Sundaram", "ta", "EAST"),
+        ("citizen.mallika@example.com", "9820000005", "Mallika Gowda", "kn", "WEST"),
+    ]
+    citizens = []
+    default_reg = regions_by_code.get("NORTH") or next(iter(regions_by_code.values()), None)
+    for email, mobile, full_name, lang, rcode in demo_citizens_spec:
+        u = db.query(User).filter(User.email == email).first()
+        if not u:
+            mob = mobile if not db.query(User).filter(User.mobile == mobile).first() else None
+            reg = regions_by_code.get(rcode) or default_reg
+            u = User(
+                email=email,
+                mobile=mob,
+                full_name=full_name,
+                password_hash=hash_password("Citizen@123"),
+                role="citizen",
+                is_active=True,
+                is_demo=True,
+                is_email_verified=True,
+                preferred_language=lang,
+                consent_accepted=True,
+                consent_accepted_at=utcnow(),
+            )
+            db.add(u)
+            db.flush()
+            db.add(CitizenProfile(
+                user_id=u.id,
+                region_id=reg.id if reg else None,
+                state_name=reg.state if reg else "Andhra Pradesh",
+            ))
+        citizens.append(u)
+
+    if db.query(Complaint).count() > 0 or not citizens:
+        return
+
+    cats_by_code = {c.code: c for c in db.query(ComplaintCategory).all()}
+    officers_by_dept = {}
+    for op in db.query(OfficerProfile).all():
+        if op.department_id and op.department_id not in officers_by_dept:
+            officers_by_dept[op.department_id] = op.user_id
+
+    # Each core department gets:
+    #   - 3 complaints from 3 DIFFERENT citizens in the SAME locality (clustered together)
+    #   - 2 additional distinct complaints with varied AI-computed priorities (Urgent/High/Medium/Low)
+    dept_specs = [
+        {
+            "dept_code": "WATER",
+            "cat_code": "WATER_SUPPLY",
+            "region_code": "NORTH",
+            "cluster_title": "Main Water Pipeline Burst — Madhurawada",
+            "locality": "Madhurawada, Visakhapatnam",
+            "district": "Visakhapatnam",
+            "mandal": "Visakhapatnam (Rural)",
+            "village": "Madhurawada",
+            "clustered": [
+                (0, "Main drinking water pipeline burst", "Main drinking water pipeline burst near Madhurawada bus stop, clean water gushing onto the road since morning.", "Assigned"),
+                (1, "Water pipeline leak flooding street", "Drinking water supply pipe ruptured at Madhurawada junction; households have no morning tap water.", "In Progress"),
+                (2, "No drinking water due to pipe burst", "Broken main water line in Madhurawada stopped drinking water supply for our entire lane for two days.", "Assigned"),
+            ],
+            "others": [
+                (3, "Contaminated tap water near school", "Drinking water from the tap is muddy with sewage contamination smell; children at school are falling sick.", "Assigned", "Gajuwaka, Visakhapatnam", "Gajuwaka"),
+                (4, "Notice board missing at water tank", "Routine maintenance schedule notice board at the community water tank is faded and needs repainting.", "In Progress", "Bheemunipatnam, Visakhapatnam", "Bheemunipatnam"),
+            ],
+        },
+        {
+            "dept_code": "ELECTRICITY",
+            "cat_code": "ELECTRICITY",
+            "region_code": "NORTH",
+            "cluster_title": "Sparking Transformer & Power Outage — Gajuwaka",
+            "locality": "Gajuwaka, Visakhapatnam",
+            "district": "Visakhapatnam",
+            "mandal": "Gajuwaka",
+            "village": "Gajuwaka",
+            "clustered": [
+                (1, "Sparking electric transformer hazard", "Distribution transformer near Gajuwaka market is sparking loudly and leaking oil; live wire danger.", "Assigned"),
+                (2, "Frequent power outage from sparking transformer", "Power cut in Gajuwaka main road after the transformer started sparking and tripping repeatedly.", "In Progress"),
+                (3, "Live electrical sparks near shops", "Electrical transformer at Gajuwaka junction emits sparks every evening causing voltage surge.", "Assigned"),
+            ],
+            "others": [
+                (0, "Fallen live electric wire on road", "Live electric wire snapped and fell near pedestrians causing immediate electrocution danger.", "Assigned", "Madhurawada, Visakhapatnam", "Madhurawada"),
+                (4, "Blinking streetlight outside park", "Corner LED street lamp outside the walking park blinks occasionally at night.", "In Progress", "Bheemunipatnam, Visakhapatnam", "Bheemunipatnam"),
+            ],
+        },
+        {
+            "dept_code": "SANITATION",
+            "cat_code": "SANITATION",
+            "region_code": "SOUTH",
+            "cluster_title": "Overflowing Garbage & Blocked Drain — Benz Circle",
+            "locality": "Benz Circle, Vijayawada",
+            "district": "NTR",
+            "mandal": "Vijayawada Central",
+            "village": "Benz Circle",
+            "clustered": [
+                (2, "Overflowing garbage dump at Benz Circle", "Garbage pile not collected for four days near Benz Circle; foul smell and stray dogs around bins.", "Assigned"),
+                (3, "Uncollected street waste pile", "Community dustbin at Benz Circle is overflowing onto the footpath blocking pedestrians.", "In Progress"),
+                (4, "Sanitation waste rotting near homes", "Municipal garbage has piled up at Benz Circle lane without sweeping for five days.", "Assigned"),
+            ],
+            "others": [
+                (0, "Open manhole and sewage overflow", "Open manhole cover on the main walking path with raw sewage overflowing into nearby houses.", "Assigned", "Patamata, Vijayawada", "Patamata"),
+                (1, "Damaged compost bin lid", "Minor crack on the plastic lid of the park segregation bin.", "In Progress", "Gunadala, Vijayawada", "Gunadala"),
+            ],
+        },
+        {
+            "dept_code": "ROADS",
+            "cat_code": "ROADS_POTHOLES",
+            "region_code": "EAST",
+            "cluster_title": "Deep Road Potholes — Arundelpet",
+            "locality": "Arundelpet, Guntur",
+            "district": "Guntur",
+            "mandal": "Guntur East",
+            "village": "Arundelpet",
+            "clustered": [
+                (0, "Deep dangerous potholes on Arundelpet road", "Multiple deep potholes on Arundelpet main road caused two scooter accidents this week.", "Assigned"),
+                (2, "Broken road surface causing skids", "Cracked asphalt and deep potholes at Arundelpet turning make driving unsafe for commuters.", "In Progress"),
+                (4, "Road potholes flooded with rainwater", "Large potholes in Arundelpet are hidden under rainwater and damaging two-wheelers daily.", "Assigned"),
+            ],
+            "others": [
+                (1, "Collapsed culvert bridge railing", "Bridge guardrail collapsed leaving an open drop beside the busy road.", "Assigned", "Brodipet, Guntur", "Brodipet"),
+                (3, "Faded zebra crossing paint", "Zebra crossing paint outside the library has faded and needs minor repainting.", "In Progress", "Pattabhipuram, Guntur", "Pattabhipuram"),
+            ],
+        },
+        {
+            "dept_code": "HEALTH",
+            "cat_code": "PUBLIC_HEALTH",
+            "region_code": "WEST",
+            "cluster_title": "Mosquito Breeding & Dengue Risk — Alipiri",
+            "locality": "Alipiri, Tirupati",
+            "district": "Tirupati",
+            "mandal": "Tirupati Urban",
+            "village": "Alipiri",
+            "clustered": [
+                (1, "Dengue outbreak & mosquito breeding", "Three suspected dengue cases in Alipiri; stagnant water pit breeding mosquitoes urgently needs fogging.", "Assigned"),
+                (3, "Heavy mosquito menace near Alipiri homes", "Evening mosquito swarms from stagnant water in Alipiri; residents request larvicide fogging.", "In Progress"),
+                (4, "Stagnant water breeding dengue mosquitoes", "Open stagnant plot in Alipiri is full of mosquito larvae causing fever cases among children.", "Assigned"),
+            ],
+            "others": [
+                (0, "Clinic medicine shortage", "Primary health clinic is out of fever medicines and oral rehydration packets; urgent restock needed.", "Assigned", "Korlagunta, Tirupati", "Korlagunta"),
+                (2, "Broken waiting bench at dispensary", "One wooden waiting bench at the outpatient clinic has a loose leg and needs minor repair.", "In Progress", "KT Road, Tirupati", "KT Road"),
+            ],
+        },
+    ]
+
+    now = utcnow()
+    comp_seq = 1
+    clu_seq = 1
+    for spec in dept_specs:
+        dept = existing_depts.get(spec["dept_code"])
+        cat = cats_by_code.get(spec["cat_code"])
+        reg = regions_by_code.get(spec["region_code"]) or default_reg
+        if not dept or not reg:
+            continue
+        officer_id = officers_by_dept.get(dept.id)
+
+        cluster = ComplaintCluster(
+            cluster_code=f"CLU-2026-{clu_seq:04d}",
+            title=spec["cluster_title"],
+            category_id=cat.id if cat else None,
+            department_id=dept.id,
+            region_id=reg.id,
+            locality_name=spec["locality"],
+            priority="Urgent" if spec["dept_code"] in ("ELECTRICITY", "HEALTH") else "High",
+            status="Active",
+            complaint_count=len(spec["clustered"]),
+            avg_similarity=0.84,
+            summary=f"{len(spec['clustered'])} different citizens in {spec['locality']} reported the same issue. Grouped automatically for faster single-team resolution.",
+            created_at=now - timedelta(days=2),
+            updated_at=now - timedelta(hours=4),
+        )
+        db.add(cluster)
+        db.flush()
+        clu_seq += 1
+
+        clustered_objs = []
+        for idx_c, (cit_idx, title, desc, st) in enumerate(spec["clustered"]):
+            cit = citizens[cit_idx % len(citizens)]
+            pri, pri_reason = ai_engine.suggest_priority(
+                f"{title}. {desc}",
+                cat.default_priority if cat else "Medium",
+                affected_people_estimate=120,
+                issue_duration_days=4,
+            )
+            # Elevate cluster-linked complaint to at least High
+            if pri in ("Low", "Medium"):
+                pri = "High"
+                pri_reason = f"{pri_reason} Elevated to High because {len(spec['clustered'])} citizens in {spec['locality']} reported the same issue."
+            code = f"SMX-DEMO-{comp_seq:05d}"
+            comp_seq += 1
+            comp = Complaint(
+                complaint_code=code,
+                citizen_id=cit.id,
+                title=title,
+                original_description=desc,
+                declared_language="en",
+                submitted_language="en",
+                region_id=reg.id,
+                state_name="Andhra Pradesh",
+                district_name=spec["district"],
+                mandal_name=spec["mandal"],
+                village_name=spec["village"],
+                location_text=spec["locality"],
+                category_id=cat.id if cat else None,
+                department_id=dept.id,
+                assigned_officer_id=officer_id,
+                cluster_id=cluster.id,
+                status=st,
+                priority=pri,
+                is_demo=True,
+                due_date=now + timedelta(days=dept.sla_days or 5),
+                estimated_resolution_date=now + timedelta(days=dept.sla_days or 5),
+                last_public_note=f"Grouped under {cluster.cluster_code} and assigned to {dept.name}.",
+                created_at=now - timedelta(days=2, hours=idx_c),
+                updated_at=now - timedelta(hours=4),
+            )
+            db.add(comp)
+            db.flush()
+            db.add(ComplaintAIAnalysis(
+                complaint_id=comp.id,
+                detected_language="en",
+                language_name="English",
+                summary=desc[:140],
+                predicted_category_id=cat.id if cat else None,
+                predicted_category_name=cat.name if cat else None,
+                category_confidence=0.88,
+                recommended_department_id=dept.id,
+                recommended_department_name=dept.name,
+                suggested_priority=pri,
+                priority_reason=pri_reason,
+                routing_decision="auto_assigned",
+                processing_mode="problem_aware_priority",
+                is_fallback=False,
+            ))
+            db.add(ComplaintAssignment(
+                complaint_id=comp.id,
+                department_id=dept.id,
+                region_id=reg.id,
+                officer_id=officer_id,
+                assignment_type="auto_ai",
+                reason=f"Assigned to {dept.name} (Priority: {pri})",
+                is_current=True,
+            ))
+            db.add(ComplaintStatusHistory(
+                complaint_id=comp.id,
+                from_status=None,
+                to_status="Submitted",
+                changed_by_id=cit.id,
+                changed_by_role="citizen",
+                note="Complaint submitted by citizen.",
+                is_public=True,
+                created_at=now - timedelta(days=2, hours=idx_c),
+            ))
+            db.add(ComplaintStatusHistory(
+                complaint_id=comp.id,
+                from_status="Submitted",
+                to_status=st,
+                changed_by_role="system",
+                note=f"Routed to {dept.name} and grouped in {cluster.cluster_code}.",
+                is_public=True,
+                created_at=now - timedelta(days=1, hours=idx_c),
+            ))
+            clustered_objs.append(comp)
+
+        if len(clustered_objs) >= 2:
+            base_c = clustered_objs[0]
+            for other_c in clustered_objs[1:]:
+                db.add(DuplicateMatch(
+                    source_complaint_id=other_c.id,
+                    matched_complaint_id=base_c.id,
+                    similarity_score=0.84,
+                    same_region=True,
+                    same_category=True,
+                    match_method="same_locality_semantic_cluster",
+                    review_status="confirmed_cluster",
+                ))
+
+        for cit_idx, title, desc, st, loc_text, village in spec["others"]:
+            cit = citizens[cit_idx % len(citizens)]
+            pri, pri_reason = ai_engine.suggest_priority(
+                f"{title}. {desc}",
+                cat.default_priority if cat else "Medium",
+                affected_people_estimate=None,
+                issue_duration_days=None,
+            )
+            code = f"SMX-DEMO-{comp_seq:05d}"
+            comp_seq += 1
+            comp = Complaint(
+                complaint_code=code,
+                citizen_id=cit.id,
+                title=title,
+                original_description=desc,
+                declared_language="en",
+                submitted_language="en",
+                region_id=reg.id,
+                state_name="Andhra Pradesh",
+                district_name=spec["district"],
+                mandal_name=spec["mandal"],
+                village_name=village,
+                location_text=loc_text,
+                category_id=cat.id if cat else None,
+                department_id=dept.id,
+                assigned_officer_id=officer_id,
+                status=st,
+                priority=pri,
+                is_demo=True,
+                due_date=now + timedelta(days=dept.sla_days or 5),
+                estimated_resolution_date=now + timedelta(days=dept.sla_days or 5),
+                last_public_note=f"Assigned to {dept.name}.",
+                created_at=now - timedelta(days=1),
+                updated_at=now - timedelta(hours=2),
+            )
+            db.add(comp)
+            db.flush()
+            db.add(ComplaintAIAnalysis(
+                complaint_id=comp.id,
+                detected_language="en",
+                language_name="English",
+                summary=desc[:140],
+                predicted_category_id=cat.id if cat else None,
+                predicted_category_name=cat.name if cat else None,
+                category_confidence=0.86,
+                recommended_department_id=dept.id,
+                recommended_department_name=dept.name,
+                suggested_priority=pri,
+                priority_reason=pri_reason,
+                routing_decision="auto_assigned",
+                processing_mode="problem_aware_priority",
+                is_fallback=False,
+            ))
+            db.add(ComplaintAssignment(
+                complaint_id=comp.id,
+                department_id=dept.id,
+                region_id=reg.id,
+                officer_id=officer_id,
+                assignment_type="auto_ai",
+                reason=f"Assigned to {dept.name} (Priority: {pri})",
+                is_current=True,
+            ))
+            db.add(ComplaintStatusHistory(
+                complaint_id=comp.id,
+                from_status=None,
+                to_status="Submitted",
+                changed_by_id=cit.id,
+                changed_by_role="citizen",
+                note="Complaint submitted by citizen.",
+                is_public=True,
+                created_at=now - timedelta(days=1),
+            ))
+            db.add(ComplaintStatusHistory(
+                complaint_id=comp.id,
+                from_status="Submitted",
+                to_status=st,
+                changed_by_role="system",
+                note=f"Routed to {dept.name}.",
+                is_public=True,
+                created_at=now - timedelta(hours=18),
+            ))

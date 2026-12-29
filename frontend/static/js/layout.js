@@ -216,6 +216,7 @@ const SMX_LAYOUT = (() => {
         { section: 'Department Officer' },
         { href: '/officer/dashboard', label: 'Dashboard' },
         { href: '/officer/complaints', label: 'All Complaints' },
+        { href: '/officer/groups', label: 'Complaint Groups' },
         { href: '/officer/high-priority', label: 'High Priority Issues' },
         { href: '/officer/verification', label: 'Citizen Verification' },
         { href: '/officer/team', label: 'Employee Management' },

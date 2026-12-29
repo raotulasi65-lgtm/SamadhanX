@@ -232,6 +232,7 @@ def serialize_complaint_summary(c: Complaint, include_citizen: bool = False, inc
         "display_status": citizen_status_label(c.status, c.is_overdue),
         "can_edit": c.status in ("Submitted", "Under AI Analysis", "Awaiting Admin Review", "Assigned", "Pending", "New", "Delayed"),
         "priority": c.priority,
+        "priority_reason": (ai.priority_reason if (ai and include_citizen) else None),
         "region_id": c.region_id,
         "region_name": c.region.name if c.region else None,
         "state_name": c.state_name or (c.region.state if c.region else None),

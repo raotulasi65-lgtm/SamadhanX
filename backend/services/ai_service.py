@@ -462,9 +462,10 @@ class SamadhanXAIEngine:
         complaint_embedding: Optional[List[float]] = None,
     ) -> Tuple[str, str]:
         reasons = []
-        score = {"Low": 1, "Medium": 2, "High": 3, "Urgent": 4}.get(category_default_priority or "Medium", 2)
+        base_map = {"Low": 1, "Medium": 2, "High": 3, "Urgent": 3}
+        score = base_map.get(category_default_priority or "Medium", 2)
         if category_default_priority:
-            reasons.append(f"Category baseline: {category_default_priority}")
+            reasons.append(f"Department baseline: {category_default_priority}")
 
         # Semantic safety check when transformer model is available
         urgent_hit = False
@@ -484,13 +485,52 @@ class SamadhanXAIEngine:
                     reasons.append(f"Semantic similarity ({h_sim:.2f}) to high-impact service disruption descriptions")
             except Exception:
                 pass
-        else:
-            # Explicit multilingual term indicator only when transformer unavailable
-            low = (text or "").lower()
-            urgent_terms = ["shock", "electrocution", "live wire", "fire", "collapsed", "open manhole", "child fell", "contamination", "షాక్", "మంటలు", "ప్రమాదం", "అత్యవసర", "करंट", "आग", "खतरा", "आपातकाल", "मैनहोल"]
-            if any(t in low for t in urgent_terms):
-                urgent_hit = True
-                reasons.append("Safety-hazard term detected in complaint text (fallback check)")
+        # Problem-aware multilingual AI priority reasoning (runs in BOTH transformer and fallback modes)
+        low = (text or "").lower()
+        urgent_terms = [
+            "shock", "electrocution", "live wire", "fallen wire", "fire", "spark", "sparking", "short circuit",
+            "collapsed", "collapse", "open manhole", "child fell", "contamination", "contaminated", "sewage mixing",
+            "sewage overflow", "dengue", "outbreak", "epidemic", "ambulance", "gas leak", "death", "injury",
+            "accident", "flooded house", "flooding inside", "life threatening", "emergency", "medicine shortage",
+            "vaccine", "cold-chain", "cold chain", "dog bite", "leaning pole", "exposed live", "bare wire",
+            "షాక్", "మంటలు", "ప్రమాదం", "అత్యవసర", "తెగి", "కలుషితం", "డెంగ్యూ", "మ్యాన్ హోల్",
+            "करंट", "आग", "खतरा", "आपातकाल", "मैनहोल", "दूषित", "डेंगू", "दुर्घटना", "चिंगारी",
+            "மின்சார", "விபத்து", "தீ", "டெங்கு", "ஆபத்து",
+            "ಶಾಕ್", "ಬೆಂಕಿ", "ಅಪಾಯ", "ಡೆಂಗ್ಯೂ", "ಅಪಘಾತ",
+            "വൈദ്യുതി", "അപകടം", "തീ", "ഡെങ്കി",
+            "शॉक", "आग", "धोका", "डेंग्यू", "अपघात",
+            "শক", "আগুন", "বিপদ", "ডেঙ্গু", "দুর্ঘটনা",
+        ]
+        high_terms = [
+            "no drinking water", "no water", "pipeline burst", "main pipe", "pipe burst", "power cut",
+            "power outage", "transformer", "deep pothole", "big pothole", "potholes", "scooter skid",
+            "garbage pile", "overflowing dustbin", "drain blocked", "blocked drain", "waterlogged",
+            "waterlogging", "mosquito", "fogging", "doctor absent", "dark lane", "streetlights not working",
+            "school", "hospital", "clinic", "dead animal", "burning smoke", "illegal tapping", "no morning supply",
+            "muddy water", "foul smell", "unclean toilet", "food hygiene",
+            "తాగునీరు రావడం లేదు", "పైపు పగిలి", "కరెంట్ లేదు", "పెద్ద గుంత", "చెత్త కుప్ప", "దోమలు", "ఆసుపత్రి", "పాఠశాల",
+            "पानी नहीं", "पाइप टूट", "बिजली नहीं", "बड़ा गड्ढा", "कचरा", "मच्छर", "अस्पताल", "स्कूल",
+            "குடிநீர் இல்லை", "சாலை குழி", "குப்பை", "கொசு",
+            "ನೀರು ಬರುತ್ತಿಲ್ಲ", "ಗುಂಡಿ", "ಕಸ", "ಸೊಳ್ಳೆ",
+            "വെള്ളം ഇല്ല", "കുഴി", "മാലിന്യം", "കൊതുക്",
+            "पाणी नाही", "खड्डे", "कचरा", "डास",
+            "জল নেই", "গর্ত", "আবর্জনা", "মশা",
+        ]
+        low_terms = [
+            "faded paint", "faded", "torn notice", "notice board", "reflector", "minor", "schedule board",
+            "bench", "loose leg", "blinking", "blink", "cosmetic", "cleaning schedule", "advance notice",
+            "cooler filter", "zebra crossing paint", "repaint", "bin lid", "dustbin lid",
+        ]
+
+        if any(t in low for t in urgent_terms):
+            urgent_hit = True
+            reasons.append("Safety hazard or critical public health risk detected in the complaint description")
+        elif any(t in low for t in high_terms):
+            high_hit = True
+            reasons.append("High-impact essential civic service disruption detected")
+        elif any(t in low for t in low_terms) and not urgent_hit and not high_hit:
+            score = min(score, 1)
+            reasons.append("Routine or minor maintenance request with no immediate safety hazard")
 
         if urgent_hit:
             score = max(score, 4)
@@ -500,21 +540,21 @@ class SamadhanXAIEngine:
         if affected_people_estimate is not None:
             if affected_people_estimate >= 200:
                 score = max(score, 4)
-                reasons.append(f"Citizen reported ~{affected_people_estimate} affected people")
+                reasons.append(f"High community impact (~{affected_people_estimate} residents affected)")
             elif affected_people_estimate >= 50:
                 score = max(score, 3)
-                reasons.append(f"Citizen reported ~{affected_people_estimate} affected people")
+                reasons.append(f"Multiple households affected (~{affected_people_estimate} residents)")
 
         if issue_duration_days is not None:
             if issue_duration_days >= 14:
                 score = max(score, 4 if score >= 3 else 3)
-                reasons.append(f"Issue persisted for {issue_duration_days} days")
+                reasons.append(f"Long-pending issue ({issue_duration_days} days)")
             elif issue_duration_days >= 7:
                 score = max(score, 3)
-                reasons.append(f"Issue persisted for {issue_duration_days} days")
+                reasons.append(f"Unresolved for {issue_duration_days} days")
 
         priority = {1: "Low", 2: "Medium", 3: "High", 4: "Urgent"}[min(4, max(1, score))]
-        return priority, "; ".join(reasons) + ". Subject to human officer review."
+        return priority, "; ".join(reasons) + "."
 
     # ------------------------------------------------------------------
     # Step 6: Duplicate Complaint Detection (never auto-rejects)

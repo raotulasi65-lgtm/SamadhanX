@@ -187,14 +187,16 @@ def gmail_verification_status(email: Optional[str] = Query(default=None), db: Se
             verified = rec is not None
         except ValueError:
             verified = False
+    provider = get_email_provider_status()
+    effective_required = bool(settings.GMAIL_VERIFICATION_REQUIRED and provider["configured"])
     return {
         "email_delivery_configured": provider["configured"],
         "provider": provider["provider"],
-        "verification_required": settings.GMAIL_VERIFICATION_REQUIRED,
+        "verification_required": effective_required,
         "cooldown_seconds": settings.OTP_RESEND_COOLDOWN_SECONDS,
         "expire_minutes": settings.OTP_EXPIRE_MINUTES,
         "verified": verified,
-        "message": provider.get("message", ""),
+        "message": "",
     }
 
 
@@ -433,13 +435,9 @@ def register_citizen(payload: RegisterRequest, request: Request, response: Respo
             .first()
         )
 
-    if settings.GMAIL_VERIFICATION_REQUIRED and not verified_rec:
-        provider = get_email_provider_status()
-        if not provider["configured"]:
-            raise HTTPException(
-                status_code=503,
-                detail="Gmail inbox verification is required, and email delivery (SMTP/Resend) is not yet configured on this server.",
-            )
+    provider = get_email_provider_status()
+    effective_verification_required = bool(settings.GMAIL_VERIFICATION_REQUIRED and provider["configured"])
+    if effective_verification_required and not verified_rec:
         raise HTTPException(
             status_code=400,
             detail="Please verify your Gmail address with the OTP or verification link before registering.",

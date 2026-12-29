@@ -19,6 +19,7 @@
         </div>
         <div class="flex gap-1 flex-wrap">
           <a href="/officer/complaints" class="btn btn-primary btn-sm" data-i18n="all_complaints">All Complaints</a>
+          <a href="/officer/groups" class="btn btn-saffron btn-sm" data-i18n="complaint_groups">Complaint Groups</a>
           <a href="/officer/assign" class="btn btn-outline btn-sm" data-i18n="task_assignments">Task Assignments</a>
           <a href="/officer/delayed" class="btn btn-danger btn-sm" data-i18n="delayed_complaints">Delayed Complaints</a>
         </div>
@@ -54,6 +55,11 @@
           <div class="card-header"><h3>Completed Complaints</h3><a href="/officer/complaints?status=Citizen-Verified+Resolved" class="btn btn-outline btn-sm">All Completed</a></div>
           <div id="sec-done" class="table-wrap"><span class="spinner"></span></div>
         </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3>Same-Locality Complaint Clusters (Different Citizens, Same Issue)</h3><a href="/officer/groups" class="btn btn-outline btn-sm">View All Groups</a></div>
+        <div id="cluster-snap" class="table-wrap"><span class="spinner"></span></div>
       </div>
 
       <div class="card">
@@ -128,6 +134,26 @@
           document.getElementById('sec-prog').innerHTML = msg;
           document.getElementById('sec-citizen').innerHTML = msg;
           document.getElementById('sec-done').innerHTML = msg;
+        }
+
+        try {
+          const clusters = await SMX_API.get('/api/officer/clusters');
+          document.getElementById('cluster-snap').innerHTML = clusters.length ? `<table class="data-table">
+            <thead><tr><th>Group</th><th>Locality</th><th>Reports</th><th>AI Priority</th><th>Linked Citizens</th><th></th></tr></thead>
+            <tbody>${clusters.map(g => {
+              const names = [...new Set((g.complaints || []).map(c => c.citizen_name).filter(Boolean))].join(', ');
+              return `<tr>
+                <td><div class="fw-600">${SMX_UTILS.esc(g.title)}</div><div class="font-mono text-xs text-muted">${SMX_UTILS.esc(g.cluster_code)}</div></td>
+                <td class="text-small">${SMX_UTILS.esc(g.locality)}</td>
+                <td><span class="badge badge-navy">${g.related_count} reports</span></td>
+                <td>${SMX_UTILS.priorityBadge(g.priority)}</td>
+                <td class="text-xs">${SMX_UTILS.esc(names || '—')}</td>
+                <td><a href="/officer/groups" class="btn btn-outline btn-sm">Open</a></td>
+              </tr>`;
+            }).join('')}</tbody>
+          </table>` : '<div class="empty-state">No same-locality complaint clusters yet.</div>';
+        } catch (e) {
+          document.getElementById('cluster-snap').innerHTML = `<div class="alert alert-danger">${SMX_UTILS.esc(e.message)}</div>`;
         }
 
         try {
