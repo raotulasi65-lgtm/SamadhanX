@@ -471,24 +471,37 @@ DEMO_EMPLOYEES_BY_DEPT = {
 }
 
 
+def _dialect_sql_def(sql_def: str, dialect_name: str) -> str:
+    """Adapt SQLite-style column DDL to PostgreSQL safely."""
+    if dialect_name == "postgresql":
+        s = sql_def.replace("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT FALSE")
+        s = s.replace("BOOLEAN DEFAULT 1", "BOOLEAN DEFAULT TRUE")
+        s = s.replace("DATETIME", "TIMESTAMP")
+        return s
+    return sql_def
+
+
 def run_migrations() -> None:
     """Create missing tables and safely add new nullable columns."""
     Base.metadata.create_all(bind=engine)
 
     insp = inspect(engine)
     existing_tables = set(insp.get_table_names())
+    dialect_name = engine.dialect.name
 
-    with engine.begin() as conn:
-        for table, col, sql_def in COLUMN_ADDITIONS:
-            if table not in existing_tables:
-                continue
-            existing_cols = {c["name"] for c in insp.get_columns(table)}
-            if col not in existing_cols:
-                try:
-                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {sql_def}"))
-                    logger.info("Added column %s.%s", table, col)
-                except Exception as exc:
-                    logger.warning("Could not add column %s.%s: %s", table, col, exc)
+    for table, col, sql_def in COLUMN_ADDITIONS:
+        if table not in existing_tables:
+            continue
+        existing_cols = {c["name"] for c in insp.get_columns(table)}
+        if col in existing_cols:
+            continue
+        adapted_def = _dialect_sql_def(sql_def, dialect_name)
+        try:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {adapted_def}"))
+            logger.info("Added column %s.%s (%s)", table, col, adapted_def)
+        except Exception as exc:
+            logger.warning("Could not add column %s.%s: %s", table, col, exc)
 
     # Seed reference data idempotently
     db = SessionLocal()

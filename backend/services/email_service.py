@@ -33,14 +33,14 @@ def get_email_provider_status() -> dict:
         return {"configured": True, "provider": "resend"}
     if settings.SMTP_HOST and settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
         return {"configured": True, "provider": "smtp"}
+    logger.warning(
+        "Email verification provider not configured. Set SMTP_HOST/SMTP_PORT/SMTP_USERNAME/SMTP_PASSWORD "
+        "or RESEND_API_KEY in server environment variables."
+    )
     return {
         "configured": False,
         "provider": "none",
-        "message": (
-            "Real Gmail OTP delivery is not configured on this server yet. "
-            "Set SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD (or RESEND_API_KEY) "
-            "in environment variables to enable inbox verification."
-        ),
+        "message": "Email verification is temporarily unavailable. Please try again later or contact support.",
     }
 
 

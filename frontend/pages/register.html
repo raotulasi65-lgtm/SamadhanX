@@ -17,7 +17,6 @@
         <h1 class="section-title" data-i18n="reg_page_title">Citizen Registration</h1>
         <p class="text-small text-secondary mb-2" data-i18n="reg_page_sub">Create a verified citizen account to submit public complaints in your language and track real resolutions.</p>
 
-        <div id="smtp-notice" class="alert alert-warning hidden" role="status"></div>
         <div id="reg-error" class="alert alert-danger hidden" role="alert"></div>
 
         <form id="reg-form" novalidate>
@@ -76,8 +75,7 @@
           <!-- Step 4: Mobile Number -->
           <div class="form-group">
             <label class="form-label" for="mobile"><span data-i18n="lbl_mobile">Mobile Number</span> <span class="req">*</span></label>
-            <input type="tel" id="mobile" class="form-control" required maxlength="16" placeholder="e.g. 9876543210 or +91 9876543210" autocomplete="tel">
-            <div class="form-help">10-digit Indian mobile number (optional +91 prefix).</div>
+            <input type="tel" id="mobile" class="form-control" required maxlength="16" autocomplete="tel">
             <div id="mobile_error" class="field-error hidden" role="alert"></div>
           </div>
 
@@ -245,7 +243,6 @@
     const otpStatus = document.getElementById('otp-status');
     const otpCooldownEl = document.getElementById('otp-cooldown');
     const gmailBadge = document.getElementById('gmail-badge');
-    const smtpNotice = document.getElementById('smtp-notice');
 
     const stateSel = document.getElementById('state_name');
     const distSel = document.getElementById('district_id');
@@ -304,10 +301,6 @@
       try {
         const st = await SMX_API.get('/api/auth/gmail/status');
         gmailVerificationRequired = st.verification_required !== false;
-        if (!st.email_delivery_configured && gmailVerificationRequired) {
-          smtpNotice.textContent = st.message || 'Real Gmail OTP delivery (SMTP/Resend) is not yet configured on this server.';
-          smtpNotice.classList.remove('hidden');
-        }
       } catch {}
     })();
 
