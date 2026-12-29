@@ -117,29 +117,40 @@ def send_verification_email(to_email: str, otp_code: str, verify_link: str, purp
         return False, "not_configured"
 
     is_reset = purpose == "password_reset"
+    is_login = purpose == "login"
     subject = (
         "SAMADHANX — Password Reset Verification Code"
         if is_reset
-        else "SAMADHANX — Verify Your Gmail Address"
+        else "SAMADHANX — Your Login OTP Code"
+        if is_login
+        else "SAMADHANX — Verify Your Email Address"
     )
-    heading = "Reset Your Password" if is_reset else "Verify Your Gmail Address"
+    heading = (
+        "Reset Your Password"
+        if is_reset
+        else "Sign In with OTP"
+        if is_login
+        else "Verify Your Email Address"
+    )
     intro = (
         "Use this 6-digit verification code to reset your SAMADHANX password."
         if is_reset
-        else "Use this 6-digit verification code or click the button below to verify your Gmail address for SAMADHANX registration."
+        else "Use this 6-digit one-time code to sign in to your SAMADHANX account."
+        if is_login
+        else "Use this 6-digit verification code to verify your email address."
     )
     mins = settings.OTP_EXPIRE_MINUTES
     text_body = (
         f"SAMADHANX — {heading}\n\n"
         f"{intro}\n\n"
         f"Verification Code: {otp_code}\n\n"
-        + ("" if is_reset else f"Or click this link to verify: {verify_link}\n\n")
+        + ("" if (is_reset or is_login or not verify_link) else f"Or click this link to verify: {verify_link}\n\n")
         + f"This code expires in {mins} minutes. If you did not request this, you can safely ignore this email."
     )
-    link_block = "" if is_reset else (
+    link_block = "" if (is_reset or is_login or not verify_link) else (
         f'<p style="margin:20px 0;"><a href="{html.escape(verify_link, quote=True)}" '
         'style="background:#0b2545;color:#ffffff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600;">'
-        'Verify Gmail Address</a></p>'
+        'Verify Email Address</a></p>'
     )
     html_body = f"""
     <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:8px;color:#0f172a;">

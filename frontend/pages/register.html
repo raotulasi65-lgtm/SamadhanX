@@ -42,34 +42,11 @@
             </div>
           </div>
 
-          <!-- Step 2 & 3: Gmail Address + Real OTP / Verification Link -->
-          <div class="region-selector-box" style="margin-bottom:1rem;">
-            <div class="region-selector-header">
-              <div>
-                <strong style="font-size:0.95rem;color:var(--navy-900);"><span data-i18n="gmail_lbl">Gmail Address</span> <span class="req">*</span></strong>
-                <div class="text-xs text-muted" data-i18n="gmail_help">Use a working @gmail.com address. We will send a real 6-digit OTP and verification link.</div>
-              </div>
-              <span id="gmail-badge" class="badge badge-gray">Not Verified</span>
-            </div>
-
-            <div class="flex gap-1 flex-wrap items-start">
-              <div style="flex:1;min-width:220px;">
-                <input type="email" id="email" class="form-control" required placeholder="yourname@gmail.com" autocomplete="email">
-                <div id="email_error" class="field-error hidden" role="alert"></div>
-              </div>
-              <button type="button" class="btn btn-primary btn-sm" id="send-otp-btn" data-i18n="gmail_send_btn">Send OTP</button>
-              <button type="button" class="btn btn-outline btn-sm hidden" id="check-link-btn" data-i18n="gmail_check_link_btn">Check Link Status</button>
-            </div>
-
-            <div id="otp-panel" class="hidden mt-2" style="padding-top:0.75rem;border-top:1px solid var(--border-light);">
-              <label class="form-label text-small" for="otp_code" data-i18n="gmail_otp_lbl">Enter 6-Digit Verification Code</label>
-              <div class="flex gap-1 flex-wrap items-center">
-                <input type="text" id="otp_code" class="form-control" maxlength="6" inputmode="numeric" placeholder="000000" style="max-width:160px;letter-spacing:4px;font-weight:600;">
-                <button type="button" class="btn btn-success btn-sm" id="verify-otp-btn" data-i18n="gmail_verify_btn">Verify Code</button>
-                <span id="otp-cooldown" class="text-xs text-muted"></span>
-              </div>
-            </div>
-            <div id="otp-status" class="text-xs mt-1 hidden" aria-live="polite"></div>
+          <!-- Step 2: Email Address (no OTP required on registration) -->
+          <div class="form-group">
+            <label class="form-label" for="email"><span data-i18n="lbl_email">Email Address</span> <span class="req">*</span></label>
+            <input type="email" id="email" class="form-control" required placeholder="name@gmail.com" autocomplete="email">
+            <div id="email_error" class="field-error hidden" role="alert"></div>
           </div>
 
           <!-- Step 4: Mobile Number -->
@@ -204,7 +181,7 @@
           </div>
 
           <button type="submit" class="btn btn-saffron" style="width:100%;" id="reg-btn" disabled data-i18n="reg_btn_submit">Complete Registration</button>
-          <div id="reg-btn-hint" class="form-help" style="text-align:center;">Verify your Gmail and complete all required fields above to register.</div>
+          <div id="reg-btn-hint" class="form-help" style="text-align:center;">Complete all required fields above to register.</div>
         </form>
 
         <p class="text-small text-secondary mt-2" style="text-align:center;">
@@ -235,14 +212,6 @@
     const regBtn = document.getElementById('reg-btn');
     const regBtnHint = document.getElementById('reg-btn-hint');
     const emailEl = document.getElementById('email');
-    const sendOtpBtn = document.getElementById('send-otp-btn');
-    const checkLinkBtn = document.getElementById('check-link-btn');
-    const otpPanel = document.getElementById('otp-panel');
-    const otpCodeEl = document.getElementById('otp_code');
-    const verifyOtpBtn = document.getElementById('verify-otp-btn');
-    const otpStatus = document.getElementById('otp-status');
-    const otpCooldownEl = document.getElementById('otp-cooldown');
-    const gmailBadge = document.getElementById('gmail-badge');
 
     const stateSel = document.getElementById('state_name');
     const distSel = document.getElementById('district_id');
@@ -251,70 +220,6 @@
     const pwEl = document.getElementById('password');
     const cpwEl = document.getElementById('confirm_password');
     const consentEl = document.getElementById('consent');
-
-    let verifiedEmail = '';
-    let verificationToken = '';
-    let gmailVerificationRequired = true;
-    let cooldownTimer = null;
-
-    function setOtpStatus(msg, color = 'var(--text-secondary)') {
-      if (!msg) { otpStatus.classList.add('hidden'); return; }
-      otpStatus.textContent = msg;
-      otpStatus.style.color = color;
-      otpStatus.classList.remove('hidden');
-    }
-
-    function startCooldown(seconds) {
-      if (cooldownTimer) clearInterval(cooldownTimer);
-      let rem = seconds;
-      sendOtpBtn.disabled = true;
-      const tick = () => {
-        if (rem <= 0) {
-          clearInterval(cooldownTimer);
-          sendOtpBtn.disabled = false;
-          sendOtpBtn.textContent = tr('gmail_resend_btn', 'Resend OTP');
-          otpCooldownEl.textContent = '';
-          return;
-        }
-        otpCooldownEl.textContent = `Resend available in ${rem}s`;
-        rem -= 1;
-      };
-      tick();
-      cooldownTimer = setInterval(tick, 1000);
-    }
-
-    function resetVerificationIfEmailChanged() {
-      const cur = emailEl.value.trim().toLowerCase();
-      if (verifiedEmail && cur !== verifiedEmail) {
-        verifiedEmail = '';
-        verificationToken = '';
-        gmailBadge.textContent = 'Not Verified';
-        gmailBadge.className = 'badge badge-gray';
-        otpPanel.classList.add('hidden');
-        checkLinkBtn.classList.add('hidden');
-        setOtpStatus('');
-      }
-      checkFormReadySilent();
-    }
-
-    (async () => {
-      try {
-        const st = await SMX_API.get('/api/auth/gmail/status');
-        gmailVerificationRequired = Boolean(st.email_delivery_configured && st.verification_required);
-        if (!st.email_delivery_configured) {
-          sendOtpBtn.classList.add('hidden');
-          gmailBadge.textContent = 'Format Checked';
-          gmailBadge.className = 'badge badge-info';
-          setOtpStatus('Email format will be validated now. Inbox verification link activates when email delivery is enabled.', 'var(--text-secondary)');
-          checkFormReadySilent();
-        }
-      } catch {
-        gmailVerificationRequired = false;
-        sendOtpBtn.classList.add('hidden');
-        gmailBadge.classList.add('hidden');
-        checkFormReadySilent();
-      }
-    })();
 
     const locCtrl = SMX_UTILS.initCascadingLocation({
       stateId: 'state_name',
@@ -330,113 +235,22 @@
 
     function checkFormReadySilent() {
       const nameOk = SMX_UTILS.validatePersonName(document.getElementById('full_name').value, { required: true }).ok;
-      const emailCheck = SMX_UTILS.validateGmailAddress(emailEl.value);
-      const emailOk = emailCheck.ok;
-      const verifiedOk = !gmailVerificationRequired || (verifiedEmail && verifiedEmail === emailCheck.value);
+      const emailOk = SMX_UTILS.validateEmailAddress(emailEl.value, { required: true }).ok;
       const mobOk = SMX_UTILS.validateIndianMobile(document.getElementById('mobile').value, { required: true }).ok;
       const loc = locCtrl.getSelection();
       const locOk = Boolean(loc.state_name && loc.district_code && (!loc.hasMandals || loc.mandal_code));
       const pwOk = pwEl.value.length >= 8;
       const cpwOk = cpwEl.value.length >= 8 && cpwEl.value === pwEl.value;
       const consentOk = consentEl.checked;
-      const allOk = nameOk && emailOk && verifiedOk && mobOk && locOk && pwOk && cpwOk && consentOk;
+      const allOk = nameOk && emailOk && mobOk && locOk && pwOk && cpwOk && consentOk;
       regBtn.disabled = !allOk;
       regBtnHint.classList.toggle('hidden', allOk);
       return allOk;
     }
 
     const nameValidator = SMX_UTILS.attachNameValidation('full_name', { errorId: 'full_name_error', required: true });
+    const emailValidator = SMX_UTILS.attachEmailValidation('email', { errorId: 'email_error', required: true, onChange: checkFormReadySilent });
     const mobileValidator = SMX_UTILS.attachMobileValidation('mobile', { errorId: 'mobile_error', required: true, onChange: checkFormReadySilent });
-
-    emailEl.addEventListener('input', () => {
-      const errEl = document.getElementById('email_error');
-      if (emailEl.classList.contains('is-invalid')) {
-        const chk = SMX_UTILS.validateGmailAddress(emailEl.value);
-        SMX_UTILS.showFieldError(emailEl, errEl, chk.ok ? '' : chk.error);
-      }
-      resetVerificationIfEmailChanged();
-    });
-    emailEl.addEventListener('blur', () => {
-      emailEl.value = emailEl.value.trim().toLowerCase();
-      if (emailEl.value) {
-        const chk = SMX_UTILS.validateGmailAddress(emailEl.value);
-        SMX_UTILS.showFieldError(emailEl, document.getElementById('email_error'), chk.ok ? '' : chk.error);
-      }
-      resetVerificationIfEmailChanged();
-    });
-
-    sendOtpBtn.addEventListener('click', async () => {
-      const chk = SMX_UTILS.validateGmailAddress(emailEl.value);
-      SMX_UTILS.showFieldError(emailEl, document.getElementById('email_error'), chk.ok ? '' : chk.error);
-      if (!chk.ok) return setOtpStatus(chk.error, 'var(--danger-700)');
-
-      sendOtpBtn.disabled = true;
-      sendOtpBtn.textContent = 'Sending…';
-      setOtpStatus('Sending verification code to your Gmail inbox…', 'var(--navy-700)');
-      try {
-        const res = await SMX_API.post('/api/auth/gmail/send-otp', { email: chk.value });
-        otpPanel.classList.remove('hidden');
-        checkLinkBtn.classList.remove('hidden');
-        setOtpStatus(tr('gmail_otp_sent', res.message || 'Verification code sent.'), 'var(--green-700)');
-        startCooldown(res.cooldown_seconds || 60);
-        otpCodeEl.focus();
-      } catch (err) {
-        const msg = err.message || 'Could not send verification code.';
-        setOtpStatus(msg, 'var(--danger-700)');
-        if (/already registered/i.test(msg)) {
-          SMX_UTILS.showFieldError(emailEl, document.getElementById('email_error'), msg);
-        }
-        sendOtpBtn.disabled = false;
-        sendOtpBtn.textContent = tr('gmail_send_btn', 'Send OTP');
-      }
-    });
-
-    verifyOtpBtn.addEventListener('click', async () => {
-      const chk = SMX_UTILS.validateGmailAddress(emailEl.value);
-      if (!chk.ok) return setOtpStatus(chk.error, 'var(--danger-700)');
-      const otp = otpCodeEl.value.trim();
-      if (!/^\d{6}$/.test(otp)) {
-        return setOtpStatus(tr('gmail_otp_wrong', 'Incorrect verification code.'), 'var(--danger-700)');
-      }
-      verifyOtpBtn.disabled = true;
-      verifyOtpBtn.textContent = 'Verifying…';
-      try {
-        const res = await SMX_API.post('/api/auth/gmail/verify-otp', { email: chk.value, otp });
-        verifiedEmail = chk.value;
-        verificationToken = res.email_verification_token || '';
-        gmailBadge.textContent = '✓ Verified';
-        gmailBadge.className = 'badge badge-green';
-        otpPanel.classList.add('hidden');
-        checkLinkBtn.classList.add('hidden');
-        if (cooldownTimer) clearInterval(cooldownTimer);
-        setOtpStatus(tr('gmail_verified_ok', 'Verification successful.'), 'var(--green-700)');
-        checkFormReadySilent();
-      } catch (err) {
-        setOtpStatus(err.message || tr('gmail_otp_wrong', 'Incorrect verification code.'), 'var(--danger-700)');
-      } finally {
-        verifyOtpBtn.disabled = false;
-        verifyOtpBtn.textContent = tr('gmail_verify_btn', 'Verify Code');
-      }
-    });
-
-    checkLinkBtn.addEventListener('click', async () => {
-      const chk = SMX_UTILS.validateGmailAddress(emailEl.value);
-      if (!chk.ok) return;
-      try {
-        const st = await SMX_API.get(`/api/auth/gmail/status?email=${encodeURIComponent(chk.value)}`);
-        if (st.verified) {
-          verifiedEmail = chk.value;
-          gmailBadge.textContent = '✓ Verified';
-          gmailBadge.className = 'badge badge-green';
-          otpPanel.classList.add('hidden');
-          checkLinkBtn.classList.add('hidden');
-          setOtpStatus(tr('gmail_verified_ok', 'Verification successful.'), 'var(--green-700)');
-          checkFormReadySilent();
-        } else {
-          setOtpStatus('Not verified yet. Enter the 6-digit OTP or click the link in your Gmail inbox.', 'var(--amber-700)');
-        }
-      } catch {}
-    });
 
     function validatePasswords(showErrors = true) {
       const pwErr = document.getElementById('password_error');
@@ -602,7 +416,7 @@
       const showErr = (msg) => { errBox.textContent = msg; errBox.classList.remove('hidden'); errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
 
       const nameCheck = nameValidator.validate();
-      const emailCheck = SMX_UTILS.validateGmailAddress(emailEl.value);
+      const emailCheck = emailValidator.validate();
       const mobileCheck = mobileValidator.validate();
       const locOk = validateLocationFields(true);
       const pwOk = validatePasswords(true);
@@ -610,9 +424,6 @@
 
       if (!nameCheck.ok) { document.getElementById('full_name').focus(); return showErr(nameCheck.error); }
       if (!emailCheck.ok) { emailEl.focus(); return showErr(emailCheck.error); }
-      if (gmailVerificationRequired && verifiedEmail !== emailCheck.value) {
-        return showErr(tr('gmail_not_verified', 'Please verify your Gmail address before registering.'));
-      }
       if (!mobileCheck.ok) { document.getElementById('mobile').focus(); return showErr(mobileCheck.error); }
       if (!locOk) return showErr('Please complete your State, District, and Mandal/Municipality fields.');
       if (!pwOk) return showErr('Please check your password and confirmation password.');
@@ -625,7 +436,6 @@
         const res = await SMX_API.post('/api/auth/register', {
           full_name: nameCheck.value,
           email: emailCheck.value,
-          email_verification_token: verificationToken || null,
           mobile: mobileCheck.value,
           preferred_language: prefLangEl.value,
           country: 'India',

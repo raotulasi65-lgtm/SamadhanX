@@ -6,27 +6,27 @@ from backend.validators import validate_email_address, validate_gmail_address, v
 
 # --- Auth & User Schemas ---
 
-class GmailSendOtpRequest(BaseModel):
+class LoginOtpSendRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=255)
 
     @field_validator("email")
     @classmethod
-    def check_gmail(cls, v: str) -> str:
-        return validate_gmail_address(v)
+    def check_login_email(cls, v: str) -> str:
+        return validate_email_address(v, allow_none=False)
 
 
-class GmailVerifyOtpRequest(BaseModel):
+class LoginOtpVerifyRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=255)
-    otp: str = Field(..., min_length=4, max_length=10)
+    otp: str = Field(..., min_length=6, max_length=6)
 
     @field_validator("email")
     @classmethod
-    def check_gmail(cls, v: str) -> str:
-        return validate_gmail_address(v)
+    def check_login_email(cls, v: str) -> str:
+        return validate_email_address(v, allow_none=False)
 
     @field_validator("otp")
     @classmethod
-    def check_otp(cls, v: str) -> str:
+    def check_login_otp(cls, v: str) -> str:
         cleaned = v.strip()
         if not cleaned.isdigit() or len(cleaned) != 6:
             raise ValueError("Incorrect verification code.")
@@ -99,7 +99,7 @@ class RegisterRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def validate_email(cls, v: str) -> str:
-        return validate_gmail_address(v)
+        return validate_email_address(v, allow_none=False)
 
     @field_validator("confirm_password")
     @classmethod

@@ -16,8 +16,8 @@ from backend.models import CitizenProfile, District, EmailVerificationOTP, Manda
 from backend.routers.serializers import serialize_user
 from backend.schemas import (
     ForgotPasswordRequest,
-    GmailSendOtpRequest,
-    GmailVerifyOtpRequest,
+    LoginOtpSendRequest,
+    LoginOtpVerifyRequest,
     LoginRequest,
     PasswordChangeRequest,
     ProfileUpdateRequest,
@@ -163,56 +163,21 @@ def _resolve_citizen_location(
     }
 
 
-@router.get("/gmail/status")
-def gmail_verification_status(email: Optional[str] = Query(default=None), db: Session = Depends(get_db)):
-    """Check whether real Gmail OTP delivery is configured and if an address is already verified via link/OTP."""
-    provider = get_email_provider_status()
-    verified = False
-    if email:
-        try:
-            clean = validate_gmail_address(email)
-            cutoff = utcnow() - timedelta(minutes=30)
-            rec = (
-                db.query(EmailVerificationOTP)
-                .filter(
-                    EmailVerificationOTP.email == clean,
-                    EmailVerificationOTP.purpose == "registration",
-                    EmailVerificationOTP.verified_at.isnot(None),
-                    EmailVerificationOTP.consumed_at.is_(None),
-                    EmailVerificationOTP.verified_at >= cutoff,
-                )
-                .order_by(EmailVerificationOTP.verified_at.desc())
-                .first()
-            )
-            verified = rec is not None
-        except ValueError:
-            verified = False
-    provider = get_email_provider_status()
-    effective_required = bool(settings.GMAIL_VERIFICATION_REQUIRED and provider["configured"])
-    return {
-        "email_delivery_configured": provider["configured"],
-        "provider": provider["provider"],
-        "verification_required": effective_required,
-        "cooldown_seconds": settings.OTP_RESEND_COOLDOWN_SECONDS,
-        "expire_minutes": settings.OTP_EXPIRE_MINUTES,
-        "verified": verified,
-        "message": "",
-    }
-
-
-@router.post("/gmail/send-otp")
-def send_gmail_otp(payload: GmailSendOtpRequest, request: Request, db: Session = Depends(get_db)):
-    """Send a REAL 6-digit OTP and clickable verification link to a Gmail address."""
+@router.post("/login/send-otp")
+def send_login_otp(payload: LoginOtpSendRequest, request: Request, db: Session = Depends(get_db)):
+    """Send a 6-digit OTP to an existing user's email address for OTP login."""
     email = payload.email
-
-    if db.query(User).filter(User.email == email).first():
-        raise HTTPException(status_code=400, detail="This Gmail is already registered.")
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="No account found with this email address.")
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="This account has been deactivated. Contact the portal administrator.")
 
     provider = get_email_provider_status()
     if not provider["configured"]:
         raise HTTPException(
             status_code=503,
-            detail=provider.get("message") or "Email verification service is not configured on this server.",
+            detail="Email OTP login is not configured on this server. Please sign in with your password.",
         )
 
     now = utcnow()
@@ -220,48 +185,36 @@ def send_gmail_otp(payload: GmailSendOtpRequest, request: Request, db: Session =
         db.query(EmailVerificationOTP)
         .filter(
             EmailVerificationOTP.email == email,
-            EmailVerificationOTP.purpose == "registration",
+            EmailVerificationOTP.purpose == "login",
             EmailVerificationOTP.consumed_at.is_(None),
         )
         .order_by(EmailVerificationOTP.last_sent_at.desc())
         .first()
     )
-
     if latest:
         elapsed = (now - latest.last_sent_at).total_seconds()
         if elapsed < settings.OTP_RESEND_COOLDOWN_SECONDS:
             wait_s = int(settings.OTP_RESEND_COOLDOWN_SECONDS - elapsed) + 1
-            raise HTTPException(
-                status_code=429,
-                detail=f"Please wait {wait_s} seconds before requesting another verification code.",
-            )
+            raise HTTPException(status_code=429, detail=f"Please wait {wait_s} seconds before requesting another OTP.")
 
     hour_ago = now - timedelta(hours=1)
     sent_last_hour = (
         db.query(EmailVerificationOTP)
         .filter(
             EmailVerificationOTP.email == email,
-            EmailVerificationOTP.purpose == "registration",
+            EmailVerificationOTP.purpose == "login",
             EmailVerificationOTP.created_at >= hour_ago,
         )
         .count()
     )
     if sent_last_hour >= settings.OTP_MAX_RESENDS_PER_HOUR:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many verification code requests. Please try again after an hour.",
-        )
+        raise HTTPException(status_code=429, detail="Too many OTP requests. Please try again later.")
 
     otp_code = f"{secrets.randbelow(1_000_000):06d}"
-    link_token = secrets.token_urlsafe(32)
-    otp_hash = _hash_secret(otp_code, email)
-    link_token_hash = _hash_secret(link_token, "link")
-
     rec = EmailVerificationOTP(
         email=email,
-        purpose="registration",
-        otp_hash=otp_hash,
-        link_token_hash=link_token_hash,
+        purpose="login",
+        otp_hash=_hash_secret(otp_code, email),
         expires_at=now + timedelta(minutes=settings.OTP_EXPIRE_MINUTES),
         attempts=0,
         max_attempts=settings.OTP_MAX_ATTEMPTS,
@@ -272,128 +225,79 @@ def send_gmail_otp(payload: GmailSendOtpRequest, request: Request, db: Session =
     db.add(rec)
     db.flush()
 
-    base_url = settings.APP_BASE_URL or str(request.base_url).rstrip("/")
-    verify_link = f"{base_url}/api/auth/gmail/verify-link?token={link_token}&email={email}"
-    ok, info = send_verification_email(email, otp_code, verify_link, purpose="registration")
+    ok, info = send_verification_email(email, otp_code, "", purpose="login")
     if not ok:
         db.rollback()
         raise HTTPException(
-            status_code=503 if info == "not_configured" else 502,
-            detail=(
-                "Email verification service is not configured on this server."
-                if info == "not_configured"
-                else info
-            ),
+            status_code=502,
+            detail="Could not send the login OTP email right now. Please sign in with your password.",
         )
-
     db.commit()
     return {
-        "message": "Verification code sent.",
+        "message": "Login OTP sent to your email.",
         "email": email,
         "expire_minutes": settings.OTP_EXPIRE_MINUTES,
         "cooldown_seconds": settings.OTP_RESEND_COOLDOWN_SECONDS,
-        "provider": info,
     }
 
 
-@router.post("/gmail/verify-otp")
-def verify_gmail_otp(payload: GmailVerifyOtpRequest, db: Session = Depends(get_db)):
-    """Verify the 6-digit OTP sent to the user's real Gmail inbox."""
+@router.post("/login/verify-otp")
+def verify_login_otp(payload: LoginOtpVerifyRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Verify the 6-digit login OTP and sign the user in."""
     email = payload.email
     now = utcnow()
     rec = (
         db.query(EmailVerificationOTP)
         .filter(
             EmailVerificationOTP.email == email,
-            EmailVerificationOTP.purpose == "registration",
+            EmailVerificationOTP.purpose == "login",
             EmailVerificationOTP.consumed_at.is_(None),
         )
         .order_by(EmailVerificationOTP.created_at.desc())
         .first()
     )
-    if not rec:
+    if not rec or rec.expires_at < now:
         raise HTTPException(status_code=400, detail="Verification code expired.")
-
-    if rec.verified_at is not None:
-        return {
-            "verified": True,
-            "message": "Verification successful.",
-            "email_verification_token": _create_verification_token(email, rec.id),
-        }
-
-    if rec.expires_at < now:
-        raise HTTPException(status_code=400, detail="Verification code expired.")
-
     if rec.attempts >= rec.max_attempts:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many incorrect attempts. Please request a new verification code.",
-        )
+        raise HTTPException(status_code=429, detail="Too many incorrect attempts. Please request a new OTP.")
 
-    expected = rec.otp_hash
-    supplied = _hash_secret(payload.otp, email)
-    if not hmac.compare_digest(expected, supplied):
+    if not hmac.compare_digest(rec.otp_hash, _hash_secret(payload.otp, email)):
         rec.attempts += 1
         db.commit()
         if rec.attempts >= rec.max_attempts:
-            raise HTTPException(
-                status_code=429,
-                detail="Too many incorrect attempts. Please request a new verification code.",
-            )
+            raise HTTPException(status_code=429, detail="Too many incorrect attempts. Please request a new OTP.")
         raise HTTPException(status_code=400, detail="Incorrect verification code.")
 
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not user.is_active:
+        raise HTTPException(status_code=403, detail="Account not found or deactivated.")
+
     rec.verified_at = now
-    db.commit()
-    return {
-        "verified": True,
-        "message": "Verification successful.",
-        "email_verification_token": _create_verification_token(email, rec.id),
-    }
-
-
-@router.get("/gmail/verify-link", response_class=HTMLResponse)
-def verify_gmail_link(token: str = Query(...), email: str = Query(...), db: Session = Depends(get_db)):
-    """Handle clicking the verification link delivered inside the user's real Gmail inbox."""
-    try:
-        clean_email = validate_gmail_address(email)
-    except ValueError:
-        return HTMLResponse("<h2>Enter a valid Gmail address.</h2>", status_code=400)
-
-    token_hash = _hash_secret(token, "link")
-    rec = (
-        db.query(EmailVerificationOTP)
-        .filter(
-            EmailVerificationOTP.email == clean_email,
-            EmailVerificationOTP.purpose == "registration",
-            EmailVerificationOTP.link_token_hash == token_hash,
-            EmailVerificationOTP.consumed_at.is_(None),
-        )
-        .order_by(EmailVerificationOTP.created_at.desc())
-        .first()
+    rec.consumed_at = now
+    user.is_email_verified = True
+    user.email_verified_at = user.email_verified_at or now
+    user.last_login_at = now
+    log_audit(
+        db,
+        action="auth.login_otp",
+        entity_type="user",
+        entity_id=user.id,
+        actor=user,
+        details={"role": user.role},
+        ip_address=request.client.host if request.client else None,
     )
-    if not rec:
-        return HTMLResponse(
-            "<div style='font-family:Arial;max-width:480px;margin:40px auto;padding:24px;border:1px solid #fecaca;border-radius:8px;'>"
-            "<h2 style='color:#b91c1c;'>Verification Link Invalid</h2><p>Please request a new verification code on the registration page.</p>"
-            "<p><a href='/register'>Return to Registration</a></p></div>",
-            status_code=400,
-        )
-    if rec.expires_at < utcnow() and rec.verified_at is None:
-        return HTMLResponse(
-            "<div style='font-family:Arial;max-width:480px;margin:40px auto;padding:24px;border:1px solid #fde68a;border-radius:8px;'>"
-            "<h2 style='color:#b45309;'>Verification code expired.</h2><p>Please return to registration and request a new verification code.</p>"
-            "<p><a href='/register'>Return to Registration</a></p></div>",
-            status_code=400,
-        )
-
-    rec.verified_at = rec.verified_at or utcnow()
     db.commit()
-    return HTMLResponse(
-        "<div style='font-family:Arial;max-width:480px;margin:40px auto;padding:24px;border:1px solid #86efac;background:#f0fdf4;border-radius:8px;'>"
-        "<h2 style='color:#15803d;'>✓ Verification successful.</h2>"
-        "<p>Your Gmail address has been verified. Return to the SAMADHANX registration tab and click <strong>Check Verification</strong> or complete registration.</p>"
-        "<p><a href='/register'>Return to Registration</a></p></div>"
+    db.refresh(user)
+
+    token = create_access_token(user)
+    response.set_cookie(
+        key="samadhanx_token",
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=8 * 3600,
     )
+    return {"access_token": token, "token_type": "bearer", "user": serialize_user(user)}
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
@@ -401,46 +305,7 @@ def register_citizen(payload: RegisterRequest, request: Request, response: Respo
     if db.query(User).filter(User.email == payload.email).first():
         raise HTTPException(
             status_code=400,
-            detail="This Gmail is already registered.",
-        )
-
-    # Verify real Gmail inbox ownership before marking account verified!
-    verified_rec = None
-    cutoff = utcnow() - timedelta(minutes=30)
-    if payload.email_verification_token:
-        otp_id = _decode_verification_token(payload.email_verification_token, payload.email)
-        if otp_id:
-            verified_rec = (
-                db.query(EmailVerificationOTP)
-                .filter(
-                    EmailVerificationOTP.id == otp_id,
-                    EmailVerificationOTP.email == payload.email,
-                    EmailVerificationOTP.purpose == "registration",
-                    EmailVerificationOTP.verified_at.isnot(None),
-                    EmailVerificationOTP.consumed_at.is_(None),
-                )
-                .first()
-            )
-    if not verified_rec:
-        verified_rec = (
-            db.query(EmailVerificationOTP)
-            .filter(
-                EmailVerificationOTP.email == payload.email,
-                EmailVerificationOTP.purpose == "registration",
-                EmailVerificationOTP.verified_at.isnot(None),
-                EmailVerificationOTP.consumed_at.is_(None),
-                EmailVerificationOTP.verified_at >= cutoff,
-            )
-            .order_by(EmailVerificationOTP.verified_at.desc())
-            .first()
-        )
-
-    provider = get_email_provider_status()
-    effective_verification_required = bool(settings.GMAIL_VERIFICATION_REQUIRED and provider["configured"])
-    if effective_verification_required and not verified_rec:
-        raise HTTPException(
-            status_code=400,
-            detail="Please verify your Gmail address with the OTP or verification link before registering.",
+            detail="This email address is already registered. Please sign in or use a different email.",
         )
 
     clean_mobile = payload.mobile
@@ -469,7 +334,6 @@ def register_citizen(payload: RegisterRequest, request: Request, response: Respo
     )
 
     now = utcnow()
-    is_verified = verified_rec is not None
     user = User(
         email=payload.email,
         mobile=clean_mobile,
@@ -477,8 +341,7 @@ def register_citizen(payload: RegisterRequest, request: Request, response: Respo
         password_hash=hash_password(payload.password),
         role="citizen",  # Self-registration is strictly citizen role only
         is_active=True,
-        is_email_verified=is_verified,
-        email_verified_at=now if is_verified else None,
+        is_email_verified=False,
         preferred_language=payload.preferred_language or "en",
         consent_accepted=True,
         consent_accepted_at=now,
@@ -486,9 +349,6 @@ def register_citizen(payload: RegisterRequest, request: Request, response: Respo
     )
     db.add(user)
     db.flush()
-
-    if verified_rec:
-        verified_rec.consumed_at = now
 
     profile = CitizenProfile(
         user_id=user.id,
@@ -520,7 +380,7 @@ def register_citizen(payload: RegisterRequest, request: Request, response: Respo
         actor=user,
         details={
             "role": "citizen",
-            "is_email_verified": is_verified,
+            "is_email_verified": False,
             "region_id": loc["region_id"],
             "district_id": loc["district_id"],
             "mandal_id": loc["mandal_id"],
