@@ -78,6 +78,8 @@ COLUMN_ADDITIONS = [
     # safe demo / security flags
     ("users", "is_demo", "BOOLEAN DEFAULT 0"),
     ("users", "must_change_password", "BOOLEAN DEFAULT 0"),
+    ("users", "is_email_verified", "BOOLEAN DEFAULT 0"),
+    ("users", "email_verified_at", "DATETIME"),
     ("complaints", "is_demo", "BOOLEAN DEFAULT 0"),
 ]
 

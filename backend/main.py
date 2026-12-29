@@ -157,6 +157,10 @@ def page_login():
 def page_register():
     return _serve("register.html")
 
+@app.get("/forgot-password", include_in_schema=False)
+def page_forgot_password():
+    return _serve("forgot-password.html")
+
 
 # --- Citizen Pages ---
 @app.get("/citizen/dashboard", include_in_schema=False)

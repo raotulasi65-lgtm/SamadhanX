@@ -19,6 +19,8 @@ env/
 demo_credentials.local.md
 demo_credentials.local.*
 DEMO_CREDENTIALS.local.*
+officer_demo_credentials.txt
+officer_demo_credentials.*
 
 # Runtime uploads & logs
 uploads/*

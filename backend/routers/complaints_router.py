@@ -35,6 +35,8 @@ from backend.schemas import (
 )
 from backend.services.ai_service import ai_engine
 from backend.services.audit_service import log_audit
+from backend.services.civic_filter import assess_civic_relevance
+from backend.services.location_data_service import upsert_location_to_db
 from backend.services.complaint_service import (
     _load_categories_for_ai,
     _pick_regional_officer,
@@ -161,6 +163,30 @@ def create_complaint(
         if v:
             village_name = village_name or v.name
 
+    if payload.district_code or (payload.district_name and payload.state_name):
+        resolved = upsert_location_to_db(
+            db,
+            state_name=state_name,
+            district_code=payload.district_code,
+            district_name=district_name,
+            mandal_code=payload.mandal_code,
+            mandal_name=mandal_name,
+            village_code=payload.village_code,
+            village_name=village_name,
+        )
+        if resolved.get("district_id"):
+            eff_district_id = resolved["district_id"]
+            district_name = resolved.get("district_name") or district_name
+            state_name = resolved.get("state_name") or state_name
+        if resolved.get("mandal_id"):
+            eff_mandal_id = resolved["mandal_id"]
+            mandal_name = resolved.get("mandal_name") or mandal_name
+        if resolved.get("village_id"):
+            eff_village_id = resolved["village_id"]
+            village_name = resolved.get("village_name") or village_name
+        if not region and resolved.get("region_id"):
+            region = db.query(Region).filter(Region.id == resolved["region_id"], Region.is_active == True).first()
+
     if not region and cp and cp.region_id:
         region = db.query(Region).filter(Region.id == cp.region_id, Region.is_active == True).first()
     if not region:
@@ -168,8 +194,9 @@ def create_complaint(
     if not region:
         raise HTTPException(status_code=400, detail="Selected region is invalid or inactive.")
 
-    if len(payload.description.strip()) < 10:
-        raise HTTPException(status_code=400, detail="Please describe your complaint in at least 10 characters.")
+    is_civic, reject_reason = assess_civic_relevance(payload.title, payload.description)
+    if not is_civic:
+        raise HTTPException(status_code=400, detail=reject_reason)
 
     # Same-citizen duplicate detection (prevents unnecessary active duplicates & logs attempt)
     if not payload.allow_duplicate:

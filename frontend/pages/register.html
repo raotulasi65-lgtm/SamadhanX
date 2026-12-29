@@ -7,41 +7,29 @@
   <link rel="stylesheet" href="/static/css/theme.css">
   <link rel="stylesheet" href="/static/css/components.css">
 </head>
-<body>
+<body data-portal="citizen">
   <div id="smx-header"></div>
-  <div class="breadcrumbs"><div class="container"><a href="/">Home</a> / <a href="/login">Login</a> / Register</div></div>
+  <div class="breadcrumbs"><div class="container"><a href="/" data-i18n="nav_home">Home</a> / <a href="/login" data-i18n="btn_login">Login</a> / <span data-i18n="reg_page_title">Citizen Registration</span></div></div>
 
   <main id="main-content" class="section">
-    <div class="container" style="max-width:740px;">
+    <div class="container" style="max-width:760px;">
       <div class="card">
-        <h1 class="section-title">Citizen Registration</h1>
-        <p class="text-small text-secondary mb-2">Create a citizen account to submit grievances in your language and track verified resolutions.</p>
+        <h1 class="section-title" data-i18n="reg_page_title">Citizen Registration</h1>
+        <p class="text-small text-secondary mb-2" data-i18n="reg_page_sub">Create a verified citizen account to submit public complaints in your language and track real resolutions.</p>
 
+        <div id="smtp-notice" class="alert alert-warning hidden" role="status"></div>
         <div id="reg-error" class="alert alert-danger hidden" role="alert"></div>
 
         <form id="reg-form" novalidate>
+          <!-- Step 1: Full Name -->
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="full_name">Full Name <span class="req">*</span></label>
+              <label class="form-label" for="full_name"><span data-i18n="lbl_full_name">Full Name</span> <span class="req">*</span></label>
               <input type="text" id="full_name" class="form-control" required minlength="2" maxlength="150" placeholder="Enter your full name" autocomplete="name">
               <div id="full_name_error" class="field-error hidden" role="alert"></div>
             </div>
             <div class="form-group">
-              <label class="form-label" for="email">Email Address <span class="req">*</span></label>
-              <input type="email" id="email" class="form-control" required placeholder="name@example.com" autocomplete="email">
-              <div id="email_error" class="field-error hidden" role="alert"></div>
-            </div>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label" for="mobile">Mobile Number <span class="req">*</span></label>
-              <input type="tel" id="mobile" class="form-control" required maxlength="16" placeholder="e.g. 9876543210 or +91 9876543210" autocomplete="tel">
-              <div class="form-help">10-digit Indian mobile number (optional +91 prefix).</div>
-              <div id="mobile_error" class="field-error hidden" role="alert"></div>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="preferred_language">Preferred Language</label>
+              <label class="form-label" for="preferred_language" data-i18n="lbl_pref_lang">Preferred Language</label>
               <select id="preferred_language" class="form-control">
                 <option value="en">English</option>
                 <option value="te">Telugu (తెలుగు)</option>
@@ -55,35 +43,93 @@
             </div>
           </div>
 
+          <!-- Step 2 & 3: Gmail Address + Real OTP / Verification Link -->
+          <div class="region-selector-box" style="margin-bottom:1rem;">
+            <div class="region-selector-header">
+              <div>
+                <strong style="font-size:0.95rem;color:var(--navy-900);"><span data-i18n="gmail_lbl">Gmail Address</span> <span class="req">*</span></strong>
+                <div class="text-xs text-muted" data-i18n="gmail_help">Use a working @gmail.com address. We will send a real 6-digit OTP and verification link.</div>
+              </div>
+              <span id="gmail-badge" class="badge badge-gray">Not Verified</span>
+            </div>
+
+            <div class="flex gap-1 flex-wrap items-start">
+              <div style="flex:1;min-width:220px;">
+                <input type="email" id="email" class="form-control" required placeholder="yourname@gmail.com" autocomplete="email">
+                <div id="email_error" class="field-error hidden" role="alert"></div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="send-otp-btn" data-i18n="gmail_send_btn">Send OTP</button>
+              <button type="button" class="btn btn-outline btn-sm hidden" id="check-link-btn" data-i18n="gmail_check_link_btn">Check Link Status</button>
+            </div>
+
+            <div id="otp-panel" class="hidden mt-2" style="padding-top:0.75rem;border-top:1px solid var(--border-light);">
+              <label class="form-label text-small" for="otp_code" data-i18n="gmail_otp_lbl">Enter 6-Digit Verification Code</label>
+              <div class="flex gap-1 flex-wrap items-center">
+                <input type="text" id="otp_code" class="form-control" maxlength="6" inputmode="numeric" placeholder="000000" style="max-width:160px;letter-spacing:4px;font-weight:600;">
+                <button type="button" class="btn btn-success btn-sm" id="verify-otp-btn" data-i18n="gmail_verify_btn">Verify Code</button>
+                <span id="otp-cooldown" class="text-xs text-muted"></span>
+              </div>
+            </div>
+            <div id="otp-status" class="text-xs mt-1 hidden" aria-live="polite"></div>
+          </div>
+
+          <!-- Step 4: Mobile Number -->
+          <div class="form-group">
+            <label class="form-label" for="mobile"><span data-i18n="lbl_mobile">Mobile Number</span> <span class="req">*</span></label>
+            <input type="tel" id="mobile" class="form-control" required maxlength="16" placeholder="e.g. 9876543210 or +91 9876543210" autocomplete="tel">
+            <div class="form-help">10-digit Indian mobile number (optional +91 prefix).</div>
+            <div id="mobile_error" class="field-error hidden" role="alert"></div>
+          </div>
+
+          <!-- Step 5 & 6: Password & Confirm Password -->
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="password"><span data-i18n="lbl_new_pw">Password</span> <span class="req">*</span></label>
+              <div class="pw-field-wrap">
+                <input type="password" id="password" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Minimum 8 characters">
+                <button type="button" class="pw-toggle-btn" data-pw-toggle="password" aria-label="Toggle password visibility" aria-pressed="false">Show</button>
+              </div>
+              <div class="form-help">Minimum 8 characters.</div>
+              <div id="password_error" class="field-error hidden" role="alert"></div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="confirm_password"><span data-i18n="lbl_conf_pw">Confirm Password</span> <span class="req">*</span></label>
+              <div class="pw-field-wrap">
+                <input type="password" id="confirm_password" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Re-enter password">
+                <button type="button" class="pw-toggle-btn" data-pw-toggle="confirm_password" aria-label="Toggle confirm password visibility" aria-pressed="false">Show</button>
+              </div>
+              <div id="confirm_password_error" class="field-error hidden" role="alert"></div>
+            </div>
+          </div>
+
+          <!-- Step 7, 8, 9: Optional GPS + Confirmation + Country/State/District/Mandal/Village -->
           <div class="region-selector-box">
             <div class="region-selector-header">
               <div>
-                <strong style="font-size:0.95rem;color:var(--navy-900);">Primary Region Jurisdiction <span class="req">*</span></strong>
-                <div class="text-xs text-muted">Used to assign your complaints to the concerned regional office.</div>
+                <strong style="font-size:0.95rem;color:var(--navy-900);"><span data-i18n="lbl_primary_region">Location Details</span> <span class="req">*</span></strong>
+                <div class="text-xs text-muted">Used to route your complaints to the concerned district &amp; local office.</div>
               </div>
               <span id="region-badge" class="badge badge-gray">Select State &amp; District</span>
             </div>
 
-            <!-- Opt-in GPS helper (never requests permission automatically on page load) -->
             <div class="gps-helper-bar">
               <div class="flex items-center justify-between flex-wrap gap-1">
                 <div>
-                  <div class="fw-600 text-small" style="color:var(--navy-900);">Optional: Auto-fill your location using GPS</div>
-                  <div class="text-xs text-muted">Permission is requested only when you click below for a one-time lookup. Exact coordinates are never shown publicly.</div>
+                  <div class="fw-600 text-small" style="color:var(--navy-900);" data-i18n="gps_opt_title">Optional: Auto-fill your location using GPS</div>
+                  <div class="text-xs text-muted" data-i18n="gps_opt_note">Permission is requested only when you click below for a one-time lookup. Exact coordinates stay private.</div>
                 </div>
-                <button type="button" class="btn btn-primary btn-sm" id="detect-loc-btn">Detect My Location</button>
+                <button type="button" class="btn btn-primary btn-sm" id="detect-loc-btn" data-i18n="btn_detect_location">Detect My Location</button>
               </div>
               <div id="gps-status" class="text-xs mt-1 hidden" aria-live="polite"></div>
             </div>
 
-            <!-- Explicit confirmation panel shown BEFORE filling any location fields -->
             <div id="gps-confirm-panel" class="gps-confirm-panel hidden" role="region" aria-live="polite">
-              <h4>We found your location. Is this correct?</h4>
+              <h4 data-i18n="gps_panel_title">We found your location. Is this correct?</h4>
               <div id="gps-confirm-note" class="text-xs text-muted hidden"></div>
               <div class="gps-confirm-grid" id="gps-confirm-details"></div>
               <div class="flex gap-1 flex-wrap">
-                <button type="button" class="btn btn-success btn-sm" id="gps-confirm-yes">Yes, Confirm Location</button>
-                <button type="button" class="btn btn-outline btn-sm" id="gps-confirm-no">No, Enter Manually</button>
+                <button type="button" class="btn btn-success btn-sm" id="gps-confirm-yes" data-i18n="gps_confirm_yes">Yes, Confirm Location</button>
+                <button type="button" class="btn btn-outline btn-sm" id="gps-confirm-no" data-i18n="gps_confirm_no">No, Enter Manually</button>
               </div>
             </div>
 
@@ -92,36 +138,43 @@
 
             <div class="form-row">
               <div class="form-group">
-                <label class="form-label" for="state_name">State <span class="req">*</span></label>
+                <label class="form-label" for="country" data-i18n="lbl_country">Country</label>
+                <select id="country" class="form-control" disabled>
+                  <option value="India" selected>India</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="state_name"><span data-i18n="lbl_state">State</span> <span class="req">*</span></label>
                 <select id="state_name" class="form-control" required>
                   <option value="">Loading states…</option>
                 </select>
                 <div id="state_name_error" class="field-error hidden" role="alert"></div>
               </div>
+            </div>
+
+            <div class="form-row">
               <div class="form-group">
-                <label class="form-label" for="district_id">District <span class="req">*</span></label>
+                <label class="form-label" for="district_id"><span data-i18n="lbl_district">District</span> <span class="req">*</span></label>
                 <select id="district_id" class="form-control" required disabled>
                   <option value="">Select state first</option>
                 </select>
                 <div id="district_id_error" class="field-error hidden" role="alert"></div>
               </div>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="mandal_id">Mandal / Municipality <span class="req">*</span></label>
-                <select id="mandal_id" class="form-control" required disabled>
+              <div class="form-group">
+                <label class="form-label" for="mandal_id"><span data-i18n="lbl_mandal">Mandal / Municipality</span> <span class="req">*</span></label>
+                <select id="mandal_id" class="form-control" disabled>
                   <option value="">Select district first</option>
                 </select>
                 <div id="mandal_id_error" class="field-error hidden" role="alert"></div>
               </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="village_id">Village / Locality</label>
-                <select id="village_id" class="form-control" disabled>
-                  <option value="">Select mandal first</option>
-                </select>
-                <div id="village_id_error" class="field-error hidden" role="alert"></div>
-              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="village_id" data-i18n="lbl_village">Village / Locality</label>
+              <select id="village_id" class="form-control" disabled>
+                <option value="">Select mandal first</option>
+              </select>
+              <div id="village_id_error" class="field-error hidden" role="alert"></div>
             </div>
           </div>
 
@@ -137,30 +190,11 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="address">Street / Area Address</label>
+            <label class="form-label" for="address"><span data-i18n="lbl_address">Street / Area Address</span></label>
             <input type="text" id="address" class="form-control" maxlength="300" placeholder="House no., street name, or landmark">
           </div>
 
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label" for="password">Password <span class="req">*</span></label>
-              <div class="pw-field-wrap">
-                <input type="password" id="password" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Minimum 8 characters">
-                <button type="button" class="pw-toggle-btn" data-pw-toggle="password" aria-label="Toggle password visibility" aria-pressed="false">Show</button>
-              </div>
-              <div class="form-help">Minimum 8 characters.</div>
-              <div id="password_error" class="field-error hidden" role="alert"></div>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="confirm_password">Confirm Password <span class="req">*</span></label>
-              <div class="pw-field-wrap">
-                <input type="password" id="confirm_password" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Re-enter password">
-                <button type="button" class="pw-toggle-btn" data-pw-toggle="confirm_password" aria-label="Toggle confirm password visibility" aria-pressed="false">Show</button>
-              </div>
-              <div id="confirm_password_error" class="field-error hidden" role="alert"></div>
-            </div>
-          </div>
-
+          <!-- Step 10 & 11: Privacy Consent & Complete Registration -->
           <div class="form-group">
             <label style="display:flex; gap:0.55rem; align-items:flex-start; font-size:0.86rem; cursor:pointer;">
               <input type="checkbox" id="consent" required style="margin-top:0.2rem;">
@@ -171,12 +205,12 @@
             <div id="consent_error" class="field-error hidden" role="alert"></div>
           </div>
 
-          <button type="submit" class="btn btn-saffron" style="width:100%;" id="reg-btn" disabled>Register Account</button>
-          <div id="reg-btn-hint" class="form-help" style="text-align:center;">Complete all required fields above to enable registration.</div>
+          <button type="submit" class="btn btn-saffron" style="width:100%;" id="reg-btn" disabled data-i18n="reg_btn_submit">Complete Registration</button>
+          <div id="reg-btn-hint" class="form-help" style="text-align:center;">Verify your Gmail and complete all required fields above to register.</div>
         </form>
 
         <p class="text-small text-secondary mt-2" style="text-align:center;">
-          Already have an account? <a href="/login"><strong>Sign In</strong></a>
+          Already have an account? <a href="/login"><strong data-i18n="btn_login">Sign In</strong></a>
         </p>
       </div>
     </div>
@@ -186,14 +220,33 @@
   <script src="/static/js/api.js"></script>
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/i18n_citizen_pack.js"></script>
+  <script src="/static/js/i18n_enhancements.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
+    const tr = (k, fb, vars) => SMX_I18N.t(k, fb, vars);
     SMX_LAYOUT.renderPublicHeader('/register');
     SMX_LAYOUT.renderPublicFooter();
     SMX_UTILS.initPasswordToggles();
+    SMX_I18N.applyTranslations();
+
+    const prefLangEl = document.getElementById('preferred_language');
+    prefLangEl.value = SMX_I18N.getLang() || 'en';
+    prefLangEl.addEventListener('change', () => SMX_I18N.setLang(prefLangEl.value, false));
 
     const regBtn = document.getElementById('reg-btn');
     const regBtnHint = document.getElementById('reg-btn-hint');
+    const emailEl = document.getElementById('email');
+    const sendOtpBtn = document.getElementById('send-otp-btn');
+    const checkLinkBtn = document.getElementById('check-link-btn');
+    const otpPanel = document.getElementById('otp-panel');
+    const otpCodeEl = document.getElementById('otp_code');
+    const verifyOtpBtn = document.getElementById('verify-otp-btn');
+    const otpStatus = document.getElementById('otp-status');
+    const otpCooldownEl = document.getElementById('otp-cooldown');
+    const gmailBadge = document.getElementById('gmail-badge');
+    const smtpNotice = document.getElementById('smtp-notice');
+
     const stateSel = document.getElementById('state_name');
     const distSel = document.getElementById('district_id');
     const mandalSel = document.getElementById('mandal_id');
@@ -201,6 +254,62 @@
     const pwEl = document.getElementById('password');
     const cpwEl = document.getElementById('confirm_password');
     const consentEl = document.getElementById('consent');
+
+    let verifiedEmail = '';
+    let verificationToken = '';
+    let gmailVerificationRequired = true;
+    let cooldownTimer = null;
+
+    function setOtpStatus(msg, color = 'var(--text-secondary)') {
+      if (!msg) { otpStatus.classList.add('hidden'); return; }
+      otpStatus.textContent = msg;
+      otpStatus.style.color = color;
+      otpStatus.classList.remove('hidden');
+    }
+
+    function startCooldown(seconds) {
+      if (cooldownTimer) clearInterval(cooldownTimer);
+      let rem = seconds;
+      sendOtpBtn.disabled = true;
+      const tick = () => {
+        if (rem <= 0) {
+          clearInterval(cooldownTimer);
+          sendOtpBtn.disabled = false;
+          sendOtpBtn.textContent = tr('gmail_resend_btn', 'Resend OTP');
+          otpCooldownEl.textContent = '';
+          return;
+        }
+        otpCooldownEl.textContent = `Resend available in ${rem}s`;
+        rem -= 1;
+      };
+      tick();
+      cooldownTimer = setInterval(tick, 1000);
+    }
+
+    function resetVerificationIfEmailChanged() {
+      const cur = emailEl.value.trim().toLowerCase();
+      if (verifiedEmail && cur !== verifiedEmail) {
+        verifiedEmail = '';
+        verificationToken = '';
+        gmailBadge.textContent = 'Not Verified';
+        gmailBadge.className = 'badge badge-gray';
+        otpPanel.classList.add('hidden');
+        checkLinkBtn.classList.add('hidden');
+        setOtpStatus('');
+      }
+      checkFormReadySilent();
+    }
+
+    (async () => {
+      try {
+        const st = await SMX_API.get('/api/auth/gmail/status');
+        gmailVerificationRequired = st.verification_required !== false;
+        if (!st.email_delivery_configured && gmailVerificationRequired) {
+          smtpNotice.textContent = st.message || 'Real Gmail OTP delivery (SMTP/Resend) is not yet configured on this server.';
+          smtpNotice.classList.remove('hidden');
+        }
+      } catch {}
+    })();
 
     const locCtrl = SMX_UTILS.initCascadingLocation({
       stateId: 'state_name',
@@ -216,22 +325,113 @@
 
     function checkFormReadySilent() {
       const nameOk = SMX_UTILS.validatePersonName(document.getElementById('full_name').value, { required: true }).ok;
-      const emailOk = SMX_UTILS.validateEmailAddress(document.getElementById('email').value, { required: true }).ok;
+      const emailCheck = SMX_UTILS.validateGmailAddress(emailEl.value);
+      const emailOk = emailCheck.ok;
+      const verifiedOk = !gmailVerificationRequired || (verifiedEmail && verifiedEmail === emailCheck.value);
       const mobOk = SMX_UTILS.validateIndianMobile(document.getElementById('mobile').value, { required: true }).ok;
       const loc = locCtrl.getSelection();
-      const locOk = Boolean(loc.state_name && loc.district_id && (!loc.hasMandals || loc.mandal_id) && (!loc.hasVillages || loc.village_id));
+      const locOk = Boolean(loc.state_name && loc.district_code && (!loc.hasMandals || loc.mandal_code));
       const pwOk = pwEl.value.length >= 8;
       const cpwOk = cpwEl.value.length >= 8 && cpwEl.value === pwEl.value;
       const consentOk = consentEl.checked;
-      const allOk = nameOk && emailOk && mobOk && locOk && pwOk && cpwOk && consentOk;
+      const allOk = nameOk && emailOk && verifiedOk && mobOk && locOk && pwOk && cpwOk && consentOk;
       regBtn.disabled = !allOk;
       regBtnHint.classList.toggle('hidden', allOk);
       return allOk;
     }
 
     const nameValidator = SMX_UTILS.attachNameValidation('full_name', { errorId: 'full_name_error', required: true });
-    const emailValidator = SMX_UTILS.attachEmailValidation('email', { errorId: 'email_error', required: true, onChange: checkFormReadySilent });
     const mobileValidator = SMX_UTILS.attachMobileValidation('mobile', { errorId: 'mobile_error', required: true, onChange: checkFormReadySilent });
+
+    emailEl.addEventListener('input', () => {
+      const errEl = document.getElementById('email_error');
+      if (emailEl.classList.contains('is-invalid')) {
+        const chk = SMX_UTILS.validateGmailAddress(emailEl.value);
+        SMX_UTILS.showFieldError(emailEl, errEl, chk.ok ? '' : chk.error);
+      }
+      resetVerificationIfEmailChanged();
+    });
+    emailEl.addEventListener('blur', () => {
+      emailEl.value = emailEl.value.trim().toLowerCase();
+      if (emailEl.value) {
+        const chk = SMX_UTILS.validateGmailAddress(emailEl.value);
+        SMX_UTILS.showFieldError(emailEl, document.getElementById('email_error'), chk.ok ? '' : chk.error);
+      }
+      resetVerificationIfEmailChanged();
+    });
+
+    sendOtpBtn.addEventListener('click', async () => {
+      const chk = SMX_UTILS.validateGmailAddress(emailEl.value);
+      SMX_UTILS.showFieldError(emailEl, document.getElementById('email_error'), chk.ok ? '' : chk.error);
+      if (!chk.ok) return setOtpStatus(chk.error, 'var(--danger-700)');
+
+      sendOtpBtn.disabled = true;
+      sendOtpBtn.textContent = 'Sending…';
+      setOtpStatus('Sending verification code to your Gmail inbox…', 'var(--navy-700)');
+      try {
+        const res = await SMX_API.post('/api/auth/gmail/send-otp', { email: chk.value });
+        otpPanel.classList.remove('hidden');
+        checkLinkBtn.classList.remove('hidden');
+        setOtpStatus(tr('gmail_otp_sent', res.message || 'Verification code sent.'), 'var(--green-700)');
+        startCooldown(res.cooldown_seconds || 60);
+        otpCodeEl.focus();
+      } catch (err) {
+        const msg = err.message || 'Could not send verification code.';
+        setOtpStatus(msg, 'var(--danger-700)');
+        if (/already registered/i.test(msg)) {
+          SMX_UTILS.showFieldError(emailEl, document.getElementById('email_error'), msg);
+        }
+        sendOtpBtn.disabled = false;
+        sendOtpBtn.textContent = tr('gmail_send_btn', 'Send OTP');
+      }
+    });
+
+    verifyOtpBtn.addEventListener('click', async () => {
+      const chk = SMX_UTILS.validateGmailAddress(emailEl.value);
+      if (!chk.ok) return setOtpStatus(chk.error, 'var(--danger-700)');
+      const otp = otpCodeEl.value.trim();
+      if (!/^\d{6}$/.test(otp)) {
+        return setOtpStatus(tr('gmail_otp_wrong', 'Incorrect verification code.'), 'var(--danger-700)');
+      }
+      verifyOtpBtn.disabled = true;
+      verifyOtpBtn.textContent = 'Verifying…';
+      try {
+        const res = await SMX_API.post('/api/auth/gmail/verify-otp', { email: chk.value, otp });
+        verifiedEmail = chk.value;
+        verificationToken = res.email_verification_token || '';
+        gmailBadge.textContent = '✓ Verified';
+        gmailBadge.className = 'badge badge-green';
+        otpPanel.classList.add('hidden');
+        checkLinkBtn.classList.add('hidden');
+        if (cooldownTimer) clearInterval(cooldownTimer);
+        setOtpStatus(tr('gmail_verified_ok', 'Verification successful.'), 'var(--green-700)');
+        checkFormReadySilent();
+      } catch (err) {
+        setOtpStatus(err.message || tr('gmail_otp_wrong', 'Incorrect verification code.'), 'var(--danger-700)');
+      } finally {
+        verifyOtpBtn.disabled = false;
+        verifyOtpBtn.textContent = tr('gmail_verify_btn', 'Verify Code');
+      }
+    });
+
+    checkLinkBtn.addEventListener('click', async () => {
+      const chk = SMX_UTILS.validateGmailAddress(emailEl.value);
+      if (!chk.ok) return;
+      try {
+        const st = await SMX_API.get(`/api/auth/gmail/status?email=${encodeURIComponent(chk.value)}`);
+        if (st.verified) {
+          verifiedEmail = chk.value;
+          gmailBadge.textContent = '✓ Verified';
+          gmailBadge.className = 'badge badge-green';
+          otpPanel.classList.add('hidden');
+          checkLinkBtn.classList.add('hidden');
+          setOtpStatus(tr('gmail_verified_ok', 'Verification successful.'), 'var(--green-700)');
+          checkFormReadySilent();
+        } else {
+          setOtpStatus('Not verified yet. Enter the 6-digit OTP or click the link in your Gmail inbox.', 'var(--amber-700)');
+        }
+      } catch {}
+    });
 
     function validatePasswords(showErrors = true) {
       const pwErr = document.getElementById('password_error');
@@ -240,18 +440,14 @@
       if (pwEl.value.length < 8) {
         if (showErrors) SMX_UTILS.showFieldError(pwEl, pwErr, 'Password must be at least 8 characters long.');
         ok = false;
-      } else {
-        SMX_UTILS.showFieldError(pwEl, pwErr, '');
-      }
+      } else SMX_UTILS.showFieldError(pwEl, pwErr, '');
       if (cpwEl.value && cpwEl.value !== pwEl.value) {
         if (showErrors) SMX_UTILS.showFieldError(cpwEl, cpwErr, 'Passwords do not match.');
         ok = false;
       } else if (!cpwEl.value) {
         if (showErrors) SMX_UTILS.showFieldError(cpwEl, cpwErr, 'Please confirm your password.');
         ok = false;
-      } else {
-        SMX_UTILS.showFieldError(cpwEl, cpwErr, '');
-      }
+      } else SMX_UTILS.showFieldError(cpwEl, cpwErr, '');
       return ok;
     }
 
@@ -261,49 +457,32 @@
       if (!loc.state_name) {
         if (showErrors) SMX_UTILS.showFieldError(stateSel, document.getElementById('state_name_error'), 'Please select your State.');
         ok = false;
-      } else {
-        SMX_UTILS.showFieldError(stateSel, document.getElementById('state_name_error'), '');
-      }
-      if (!loc.district_id) {
+      } else SMX_UTILS.showFieldError(stateSel, document.getElementById('state_name_error'), '');
+      if (!loc.district_code) {
         if (showErrors) SMX_UTILS.showFieldError(distSel, document.getElementById('district_id_error'), 'Please select your District.');
         ok = false;
-      } else {
-        SMX_UTILS.showFieldError(distSel, document.getElementById('district_id_error'), '');
-      }
-      if (loc.hasMandals && !loc.mandal_id) {
+      } else SMX_UTILS.showFieldError(distSel, document.getElementById('district_id_error'), '');
+      if (loc.hasMandals && !loc.mandal_code) {
         if (showErrors) SMX_UTILS.showFieldError(mandalSel, document.getElementById('mandal_id_error'), 'Please select your Mandal / Municipality.');
         ok = false;
-      } else {
-        SMX_UTILS.showFieldError(mandalSel, document.getElementById('mandal_id_error'), '');
-      }
-      if (loc.hasVillages && !loc.village_id) {
-        if (showErrors) SMX_UTILS.showFieldError(villageSel, document.getElementById('village_id_error'), 'Please select your Village / Locality.');
-        ok = false;
-      } else {
-        SMX_UTILS.showFieldError(villageSel, document.getElementById('village_id_error'), '');
-      }
+      } else SMX_UTILS.showFieldError(mandalSel, document.getElementById('mandal_id_error'), '');
       return ok;
     }
 
-    ['full_name', 'email', 'mobile', 'password', 'confirm_password'].forEach(id => {
+    ['full_name', 'mobile', 'password', 'confirm_password'].forEach(id => {
       document.getElementById(id).addEventListener('input', checkFormReadySilent);
     });
     pwEl.addEventListener('blur', () => { if (pwEl.value) validatePasswords(true); checkFormReadySilent(); });
     cpwEl.addEventListener('blur', () => { if (cpwEl.value) validatePasswords(true); checkFormReadySilent(); });
     [stateSel, distSel, mandalSel, villageSel].forEach(el => {
-      el.addEventListener('change', () => {
-        setTimeout(() => {
-          validateLocationFields(false);
-          checkFormReadySilent();
-        }, 80);
-      });
+      el.addEventListener('change', () => setTimeout(() => { validateLocationFields(false); checkFormReadySilent(); }, 100));
     });
     consentEl.addEventListener('change', () => {
       SMX_UTILS.showFieldError(consentEl, document.getElementById('consent_error'), consentEl.checked ? '' : 'Please accept the privacy notice to register.');
       checkFormReadySilent();
     });
 
-    // --- Opt-in GPS Detection with Explicit Confirmation Step ---
+    // --- Opt-in GPS Detection with Explicit Confirmation ---
     const detectBtn = document.getElementById('detect-loc-btn');
     const gpsStatus = document.getElementById('gps-status');
     const confirmPanel = document.getElementById('gps-confirm-panel');
@@ -311,16 +490,10 @@
     const confirmNote = document.getElementById('gps-confirm-note');
     const confirmYes = document.getElementById('gps-confirm-yes');
     const confirmNo = document.getElementById('gps-confirm-no');
-
-    // Temporary in-memory holder; NEVER written to form fields or backend until user confirms.
     let pendingDetectedLocation = null;
 
     function setGpsStatus(msg, color = 'var(--text-secondary)') {
-      if (!msg) {
-        gpsStatus.classList.add('hidden');
-        gpsStatus.textContent = '';
-        return;
-      }
+      if (!msg) { gpsStatus.classList.add('hidden'); gpsStatus.textContent = ''; return; }
       gpsStatus.textContent = msg;
       gpsStatus.style.color = color;
       gpsStatus.classList.remove('hidden');
@@ -330,75 +503,59 @@
       confirmPanel.classList.add('hidden');
       confirmDetails.innerHTML = '';
       confirmNote.classList.add('hidden');
-      confirmNote.textContent = '';
     }
 
     detectBtn.addEventListener('click', () => {
       pendingDetectedLocation = null;
       hideConfirmPanel();
-
       if (!navigator.geolocation) {
-        setGpsStatus('Your browser does not support GPS location. Please select your location manually below.', 'var(--danger-700)');
-        return;
+        return setGpsStatus('Your browser does not support GPS location. Please select manually below.', 'var(--danger-700)');
       }
-
       detectBtn.disabled = true;
       detectBtn.textContent = 'Detecting…';
       setGpsStatus('Requesting one-time location permission…', 'var(--navy-700)');
 
       navigator.geolocation.getCurrentPosition(
         async (pos) => {
-          const lat = pos.coords.latitude;
-          const lng = pos.coords.longitude;
           try {
-            const info = await SMX_API.post('/api/locations/reverse-geocode', { latitude: lat, longitude: lng });
+            const info = await SMX_API.post('/api/locations/reverse-geocode', {
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+            });
             if (!info || info.status === 'failed') {
-              setGpsStatus(
-                (info && info.message) || 'Could not determine your address from GPS. Please select your location manually below.',
-                'var(--danger-700)'
-              );
-              return;
+              return setGpsStatus((info && info.message) || 'Could not determine your address. Please select manually.', 'var(--danger-700)');
             }
-
             pendingDetectedLocation = info;
             const rows = [
-              ['State', info.state_name || 'Not detected'],
-              ['District', info.district_name || 'Not detected'],
-              ['Mandal / Municipality', info.mandal_name || 'Not detected'],
-              ['Village / Locality', info.village_name || info.locality || 'Not detected'],
+              [tr('lbl_country', 'Country'), 'India'],
+              [tr('lbl_state', 'State'), info.state_name || tr('gps_not_detected', 'Not detected')],
+              [tr('lbl_district', 'District'), info.district_name || tr('gps_not_detected', 'Not detected')],
+              [tr('lbl_mandal', 'Mandal / Municipality'), info.mandal_name || tr('gps_not_detected', 'Not detected')],
+              [tr('lbl_village', 'Village / Locality'), info.village_name || info.locality || tr('gps_not_detected', 'Not detected')],
             ];
-            if (info.address) rows.push(['Address', info.address]);
+            if (info.address) rows.push([tr('lbl_address', 'Address'), info.address]);
             if (info.pincode) rows.push(['Pincode', info.pincode]);
-
-            confirmDetails.innerHTML = rows.map(([label, val]) =>
-              `<div><span class="text-muted">${SMX_UTILS.esc(label)}:</span> <strong>${SMX_UTILS.esc(val)}</strong></div>`
-            ).join('');
-
+            confirmDetails.innerHTML = rows.map(([l, v]) => `<div><span class="text-muted">${SMX_UTILS.esc(l)}:</span> <strong>${SMX_UTILS.esc(v)}</strong></div>`).join('');
             if (info.partial || info.message) {
-              confirmNote.textContent = info.message || 'Only partial address details were found. Please complete any missing fields after confirming.';
+              confirmNote.textContent = info.message || 'Please review and manually pick any unmatched field after confirming.';
               confirmNote.classList.remove('hidden');
             }
             confirmPanel.classList.remove('hidden');
             setGpsStatus('Please review the detected location below and confirm before we fill your fields.', 'var(--navy-700)');
           } catch {
-            setGpsStatus('Reverse geocoding service is unavailable right now. Please select your location manually below.', 'var(--danger-700)');
+            setGpsStatus('Reverse geocoding service is unavailable right now. Please select manually.', 'var(--danger-700)');
           } finally {
             detectBtn.disabled = false;
-            detectBtn.textContent = 'Detect My Location';
+            detectBtn.textContent = tr('btn_detect_location', 'Detect My Location');
           }
         },
         (geoErr) => {
           detectBtn.disabled = false;
-          detectBtn.textContent = 'Detect My Location';
-          if (geoErr.code === 1) {
-            setGpsStatus('Location permission was denied. Please select your State, District, Mandal, and Village manually below.', 'var(--amber-700)');
-          } else if (geoErr.code === 2) {
-            setGpsStatus('GPS is unavailable or disabled on this device. Please enter your location manually below.', 'var(--danger-700)');
-          } else if (geoErr.code === 3) {
-            setGpsStatus('Location request timed out. You can try again or select your location manually below.', 'var(--amber-700)');
-          } else {
-            setGpsStatus('Unable to detect your location. Please enter it manually below.', 'var(--danger-700)');
-          }
+          detectBtn.textContent = tr('btn_detect_location', 'Detect My Location');
+          if (geoErr.code === 1) setGpsStatus('Location permission denied. Please select your location manually below.', 'var(--amber-700)');
+          else if (geoErr.code === 2) setGpsStatus('GPS is unavailable on this device. Please select manually below.', 'var(--danger-700)');
+          else if (geoErr.code === 3) setGpsStatus('Location request timed out. Please try again or select manually below.', 'var(--amber-700)');
+          else setGpsStatus('Unable to detect your location. Please enter it manually below.', 'var(--danger-700)');
         },
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
       );
@@ -409,24 +566,18 @@
       const locInfo = pendingDetectedLocation;
       pendingDetectedLocation = null;
       hideConfirmPanel();
-
       setGpsStatus('Applying confirmed location…', 'var(--navy-700)');
       const matched = await locCtrl.applySelection(locInfo);
       const addrInput = document.getElementById('address');
-      if (locInfo.address && !addrInput.value.trim()) {
-        addrInput.value = locInfo.address;
-      }
-
+      if (locInfo.address && !addrInput.value.trim()) addrInput.value = locInfo.address;
       const missing = [];
       if (!matched.stateMatched) missing.push('State');
       if (!matched.districtMatched) missing.push('District');
       if (!matched.mandalMatched && locCtrl.getSelection().hasMandals) missing.push('Mandal / Municipality');
-      if (!matched.villageMatched && locCtrl.getSelection().hasVillages) missing.push('Village / Locality');
-
       if (missing.length) {
-        setGpsStatus(`Location confirmed. Please select or adjust the remaining field(s): ${missing.join(', ')}.`, 'var(--amber-700)');
+        setGpsStatus(`Location confirmed. Please manually select: ${missing.join(', ')}.`, 'var(--amber-700)');
       } else {
-        setGpsStatus('✓ Location confirmed and filled. You may edit any field below before registering.', 'var(--green-700)');
+        setGpsStatus('✓ Location confirmed and filled. You may edit any field below.', 'var(--green-700)');
       }
       validateLocationFields(false);
       checkFormReadySilent();
@@ -443,43 +594,44 @@
       e.preventDefault();
       const errBox = document.getElementById('reg-error');
       errBox.classList.add('hidden');
-
-      const showErr = (msg) => {
-        errBox.textContent = msg;
-        errBox.classList.remove('hidden');
-        errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      };
+      const showErr = (msg) => { errBox.textContent = msg; errBox.classList.remove('hidden'); errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
 
       const nameCheck = nameValidator.validate();
-      const emailCheck = emailValidator.validate();
+      const emailCheck = SMX_UTILS.validateGmailAddress(emailEl.value);
       const mobileCheck = mobileValidator.validate();
       const locOk = validateLocationFields(true);
       const pwOk = validatePasswords(true);
       const consentOk = consentEl.checked;
-      SMX_UTILS.showFieldError(consentEl, document.getElementById('consent_error'), consentOk ? '' : 'Please accept the privacy notice to register.');
 
       if (!nameCheck.ok) { document.getElementById('full_name').focus(); return showErr(nameCheck.error); }
-      if (!emailCheck.ok) { document.getElementById('email').focus(); return showErr(emailCheck.error); }
+      if (!emailCheck.ok) { emailEl.focus(); return showErr(emailCheck.error); }
+      if (gmailVerificationRequired && verifiedEmail !== emailCheck.value) {
+        return showErr(tr('gmail_not_verified', 'Please verify your Gmail address before registering.'));
+      }
       if (!mobileCheck.ok) { document.getElementById('mobile').focus(); return showErr(mobileCheck.error); }
-      if (!locOk) { return showErr('Please complete your required location fields (State, District, and Mandal/Village where available).'); }
-      if (!pwOk) { return showErr('Please check your password and confirmation password.'); }
-      if (!consentOk) { return showErr('Please accept the privacy notice to register.'); }
+      if (!locOk) return showErr('Please complete your State, District, and Mandal/Municipality fields.');
+      if (!pwOk) return showErr('Please check your password and confirmation password.');
+      if (!consentOk) return showErr('Please accept the privacy notice to register.');
 
       const loc = locCtrl.getSelection();
       regBtn.disabled = true;
       regBtn.textContent = 'Creating account…';
       try {
-        // Note: Only confirmed region/address fields are saved; raw GPS coordinates are NOT stored here.
         const res = await SMX_API.post('/api/auth/register', {
           full_name: nameCheck.value,
           email: emailCheck.value,
+          email_verification_token: verificationToken || null,
           mobile: mobileCheck.value,
-          preferred_language: document.getElementById('preferred_language').value,
+          preferred_language: prefLangEl.value,
+          country: 'India',
           region_id: loc.region_id,
           state_name: loc.state_name,
-          district_id: loc.district_id,
-          mandal_id: loc.mandal_id,
-          village_id: loc.village_id,
+          district_code: loc.district_code,
+          district_name: loc.district_name,
+          mandal_code: loc.mandal_code,
+          mandal_name: loc.mandal_name,
+          village_code: loc.village_code,
+          village_name: loc.village_name,
           pincode: document.getElementById('pincode').value.trim() || null,
           ward_number: document.getElementById('ward_number').value.trim() || null,
           address: document.getElementById('address').value.trim() || null,
@@ -490,17 +642,9 @@
         SMX_API.setSession(res.access_token, res.user);
         window.location.href = '/citizen/dashboard';
       } catch (err) {
-        const msg = err.message || 'Registration failed. Please review your details and try again.';
-        if (/email/i.test(msg)) {
-          SMX_UTILS.showFieldError(document.getElementById('email'), document.getElementById('email_error'), msg);
-        } else if (/mobile|phone/i.test(msg)) {
-          SMX_UTILS.showFieldError(document.getElementById('mobile'), document.getElementById('mobile_error'), msg);
-        } else if (/name/i.test(msg)) {
-          SMX_UTILS.showFieldError(document.getElementById('full_name'), document.getElementById('full_name_error'), msg);
-        }
-        showErr(msg);
+        showErr(err.message || 'Registration failed. Please check your details.');
         checkFormReadySilent();
-        regBtn.textContent = 'Register Account';
+        regBtn.textContent = tr('reg_btn_submit', 'Complete Registration');
       }
     });
   </script>

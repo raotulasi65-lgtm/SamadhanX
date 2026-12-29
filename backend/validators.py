@@ -249,3 +249,22 @@ def validate_email_address(raw: Optional[str], *, allow_none: bool = False) -> O
         raise ValueError("Please enter a valid email domain extension (for example, .com or .in).")
 
     return cleaned
+
+
+def validate_gmail_address(raw: Optional[str]) -> str:
+    """
+    Validate strict @gmail.com syntax for citizen registration & OTP delivery.
+    NOTE: Format validation alone NEVER proves inbox ownership; real OTP/link
+    verification is required to confirm the user controls this Gmail inbox.
+    """
+    if raw is None or not isinstance(raw, str):
+        raise ValueError("Enter a valid Gmail address.")
+    if re.search(r"\s", raw.strip()):
+        raise ValueError("Enter a valid Gmail address.")
+    cleaned = validate_email_address(raw, allow_none=False)
+    local, domain = cleaned.split("@", 1)
+    if domain != "gmail.com":
+        raise ValueError("Enter a valid Gmail address ending with @gmail.com.")
+    if len(local) < 3 or len(local) > 64:
+        raise ValueError("Enter a valid Gmail address.")
+    return cleaned

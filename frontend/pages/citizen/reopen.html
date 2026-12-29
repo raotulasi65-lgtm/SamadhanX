@@ -35,6 +35,7 @@
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
   <script src="/static/js/i18n_citizen_pack.js"></script>
+  <script src="/static/js/i18n_enhancements.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
     (async () => {
@@ -58,7 +59,7 @@
               <tr>
                 <td class="font-mono fw-600">${SMX_UTILS.esc(c.complaint_code)}</td>
                 <td class="text-small">${SMX_UTILS.esc(c.summary)}</td>
-                <td class="text-small">${SMX_UTILS.esc(c.department_name)}</td>
+                <td class="text-small">${SMX_UTILS.esc(SMX_I18N.deptLabel ? SMX_I18N.deptLabel(c.department_name) : c.department_name)}</td>
                 <td>${SMX_UTILS.citizenStatusBadge(c)}</td>
                 <td><a href="/citizen/complaints/${c.id}" class="btn btn-saffron btn-sm">${SMX_UTILS.esc(btnLabel)}</a></td>
               </tr>

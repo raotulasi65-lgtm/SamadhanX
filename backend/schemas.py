@@ -1,22 +1,85 @@
 from datetime import datetime
 from typing import Any, List, Optional
 from pydantic import BaseModel, Field, field_validator
-from backend.validators import validate_email_address, validate_indian_mobile, validate_person_name
+from backend.validators import validate_email_address, validate_gmail_address, validate_indian_mobile, validate_person_name
 
 
 # --- Auth & User Schemas ---
 
+class GmailSendOtpRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255)
+
+    @field_validator("email")
+    @classmethod
+    def check_gmail(cls, v: str) -> str:
+        return validate_gmail_address(v)
+
+
+class GmailVerifyOtpRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255)
+    otp: str = Field(..., min_length=4, max_length=10)
+
+    @field_validator("email")
+    @classmethod
+    def check_gmail(cls, v: str) -> str:
+        return validate_gmail_address(v)
+
+    @field_validator("otp")
+    @classmethod
+    def check_otp(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned.isdigit() or len(cleaned) != 6:
+            raise ValueError("Incorrect verification code.")
+        return cleaned
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255)
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        return validate_email_address(v, allow_none=False)
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255)
+    otp: str = Field(..., min_length=6, max_length=6)
+    new_password: str = Field(..., min_length=8, max_length=128)
+    confirm_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        return validate_email_address(v, allow_none=False)
+
+    @field_validator("confirm_password")
+    @classmethod
+    def check_match(cls, v: str, info) -> str:
+        if "new_password" in info.data and v != info.data["new_password"]:
+            raise ValueError("Passwords do not match.")
+        return v
+
+
 class RegisterRequest(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=150)
     email: str = Field(..., min_length=5, max_length=255)
+    email_verification_token: Optional[str] = Field(default=None, max_length=512)
     mobile: Optional[str] = Field(default=None, max_length=20)
     password: str = Field(..., min_length=8, max_length=128)
     confirm_password: str = Field(..., min_length=8, max_length=128)
+    country: Optional[str] = Field(default="India", max_length=80)
     region_id: Optional[int] = None
     state_name: Optional[str] = Field(default=None, max_length=120)
     district_id: Optional[int] = None
+    district_code: Optional[str] = Field(default=None, max_length=60)
+    district_name: Optional[str] = Field(default=None, max_length=120)
     mandal_id: Optional[int] = None
+    mandal_code: Optional[str] = Field(default=None, max_length=60)
+    mandal_name: Optional[str] = Field(default=None, max_length=120)
     village_id: Optional[int] = None
+    village_code: Optional[str] = Field(default=None, max_length=60)
+    village_name: Optional[str] = Field(default=None, max_length=150)
     address: Optional[str] = Field(default=None, max_length=500)
     ward_number: Optional[str] = Field(default=None, max_length=50)
     pincode: Optional[str] = Field(default=None, max_length=12)
@@ -36,7 +99,7 @@ class RegisterRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def validate_email(cls, v: str) -> str:
-        return validate_email_address(v, allow_none=False)
+        return validate_gmail_address(v)
 
     @field_validator("confirm_password")
     @classmethod
@@ -65,8 +128,14 @@ class ProfileUpdateRequest(BaseModel):
     region_id: Optional[int] = None
     state_name: Optional[str] = Field(default=None, max_length=120)
     district_id: Optional[int] = None
+    district_code: Optional[str] = Field(default=None, max_length=60)
+    district_name: Optional[str] = Field(default=None, max_length=120)
     mandal_id: Optional[int] = None
+    mandal_code: Optional[str] = Field(default=None, max_length=60)
+    mandal_name: Optional[str] = Field(default=None, max_length=120)
     village_id: Optional[int] = None
+    village_code: Optional[str] = Field(default=None, max_length=60)
+    village_name: Optional[str] = Field(default=None, max_length=150)
     address: Optional[str] = Field(default=None, max_length=500)
     ward_number: Optional[str] = Field(default=None, max_length=50)
     pincode: Optional[str] = Field(default=None, max_length=12)
@@ -106,10 +175,13 @@ class ComplaintCreateRequest(BaseModel):
     region_id: Optional[int] = None
     state_name: Optional[str] = Field(default=None, max_length=120)
     district_id: Optional[int] = None
+    district_code: Optional[str] = Field(default=None, max_length=60)
     district_name: Optional[str] = Field(default=None, max_length=120)
     mandal_id: Optional[int] = None
+    mandal_code: Optional[str] = Field(default=None, max_length=60)
     mandal_name: Optional[str] = Field(default=None, max_length=120)
     village_id: Optional[int] = None
+    village_code: Optional[str] = Field(default=None, max_length=60)
     village_name: Optional[str] = Field(default=None, max_length=150)
     department_id: Optional[int] = None  # optional citizen hint; backend still classifies automatically
     contact_phone: Optional[str] = Field(default=None, max_length=25)

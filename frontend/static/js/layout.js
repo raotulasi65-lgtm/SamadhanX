@@ -199,16 +199,16 @@ const SMX_LAYOUT = (() => {
   function getSidebarItems(role) {
     if (role === 'citizen') {
       return [
-        { section: _tr('citizen_portal', 'Citizen Portal') },
-        { href: '/citizen/dashboard', label: _tr('home_dashboard', 'Home Dashboard') },
-        { href: '/citizen/submit', label: _tr('raise_complaint', 'Submit Complaint') },
-        { href: '/citizen/complaints', label: _tr('my_complaints', 'My Complaints') },
-        { href: '/citizen/track', label: _tr('nav_track', 'Track Complaint') },
-        { href: '/citizen/reopen', label: _tr('confirm_reopen', 'Confirm / Reopen') },
-        { section: _tr('account_help', 'Account & Help') },
-        { href: '/citizen/notifications', label: _tr('notifications', 'Notifications'), badgeId: 'sb-notif-badge' },
-        { href: '/citizen/profile', label: _tr('profile', 'Profile') },
-        { href: '/citizen/help', label: _tr('nav_help', 'Help and Support') },
+        { section: _tr('citizen_portal', 'Citizen Portal'), i18n: 'citizen_portal' },
+        { href: '/citizen/dashboard', label: _tr('home_dashboard', 'Home Dashboard'), i18n: 'home_dashboard' },
+        { href: '/citizen/submit', label: _tr('raise_complaint', 'Submit Complaint'), i18n: 'raise_complaint' },
+        { href: '/citizen/complaints', label: _tr('my_complaints', 'My Complaints'), i18n: 'my_complaints' },
+        { href: '/citizen/track', label: _tr('nav_track', 'Track Complaint'), i18n: 'nav_track' },
+        { href: '/citizen/reopen', label: _tr('confirm_reopen', 'Confirm / Reopen'), i18n: 'confirm_reopen' },
+        { section: _tr('account_help', 'Account & Help'), i18n: 'account_help' },
+        { href: '/citizen/notifications', label: _tr('notifications', 'Notifications'), i18n: 'notifications', badgeId: 'sb-notif-badge' },
+        { href: '/citizen/profile', label: _tr('profile', 'Profile'), i18n: 'profile' },
+        { href: '/citizen/help', label: _tr('nav_help', 'Help and Support'), i18n: 'nav_help' },
       ];
     }
     if (role === 'officer') {
@@ -260,16 +260,16 @@ const SMX_LAYOUT = (() => {
     sidebarEl.className = 'sidebar';
     sidebarEl.innerHTML = `
       <div class="sidebar-role-banner">
-        <div class="sidebar-role-tag">${SMX_UTILS.esc(roleLabel)}</div>
+        <div class="sidebar-role-tag" ${engOnly ? '' : 'data-i18n="role_citizen"'}>${SMX_UTILS.esc(roleLabel)}</div>
         <div class="sidebar-user-name">${SMX_UTILS.esc(user.full_name)}</div>
         <div class="sidebar-user-sub">${SMX_UTILS.esc(subInfo)}</div>
       </div>
       <ul class="sidebar-nav">
         ${items.map(item => {
-          if (item.section) return `<li class="sidebar-section-label">${SMX_UTILS.esc(item.section)}</li>`;
+          if (item.section) return `<li class="sidebar-section-label" ${(!engOnly && item.i18n) ? `data-i18n="${item.i18n}"` : ''}>${SMX_UTILS.esc(item.section)}</li>`;
           const isActive = activePath === item.href || (item.href !== '/admin/dashboard' && item.href !== '/officer/dashboard' && item.href !== '/citizen/dashboard' && activePath.startsWith(item.href + '/'));
           const badge = item.badgeId ? `<span class="sidebar-badge hidden" id="${item.badgeId}">0</span>` : '';
-          return `<li><a href="${item.href}" class="${isActive ? 'active' : ''}"><span>${SMX_UTILS.esc(item.label)}</span>${badge}</a></li>`;
+          return `<li><a href="${item.href}" class="${isActive ? 'active' : ''}"><span ${(!engOnly && item.i18n) ? `data-i18n="${item.i18n}"` : ''}>${SMX_UTILS.esc(item.label)}</span>${badge}</a></li>`;
         }).join('')}
       </ul>
       <div class="sidebar-footer">

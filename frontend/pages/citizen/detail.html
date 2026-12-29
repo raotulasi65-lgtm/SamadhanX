@@ -29,6 +29,7 @@
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
   <script src="/static/js/i18n_citizen_pack.js"></script>
+  <script src="/static/js/i18n_enhancements.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
     (async () => {
@@ -206,8 +207,8 @@
                 <div class="card mb-2" style="border-top:3px solid var(--navy-800);">
                   <h3>${SMX_UTILS.esc(tr('lbl_complaint_details', 'Complaint Details'))}</h3>
                   <div class="text-small mt-2" style="display:grid; gap:0.55rem;">
-                    <div><span class="text-muted">${SMX_UTILS.esc(tr('dept_assigned', 'Department Assigned'))}:</span> <strong>${SMX_UTILS.esc(c.department_name)}</strong></div>
-                    <div><span class="text-muted">${SMX_UTILS.esc(tr('lbl_category', 'Category'))}:</span> <strong>${SMX_UTILS.esc(c.category_name || tr('under_review', 'Under Review'))}</strong></div>
+                    <div><span class="text-muted">${SMX_UTILS.esc(tr('dept_assigned', 'Department Assigned'))}:</span> <strong>${SMX_UTILS.esc(SMX_I18N.deptLabel ? SMX_I18N.deptLabel(c.department_name) : c.department_name)}</strong></div>
+                    <div><span class="text-muted">${SMX_UTILS.esc(tr('lbl_category', 'Category'))}:</span> <strong>${SMX_UTILS.esc(SMX_I18N.catLabel ? SMX_I18N.catLabel(c.category_name) : (c.category_name || tr('under_review', 'Under Review')))}</strong></div>
                     <div><span class="text-muted">${SMX_UTILS.esc(tr('complaint_status', 'Complaint Status'))}:</span> ${SMX_UTILS.citizenStatusBadge(c)}</div>
                     <div><span class="text-muted">${SMX_UTILS.esc(tr('expected_resolution', 'Expected Resolution'))}:</span> <strong>${SMX_UTILS.formatShortDate(c.estimated_resolution_date || c.due_date)}</strong></div>
                     <div><span class="text-muted">${SMX_UTILS.esc(tr('lbl_submitted_lang', 'Submitted Language'))}:</span> <strong>${SMX_UTILS.esc(c.submitted_language_name || 'English')}</strong></div>

@@ -35,8 +35,9 @@
         </form>
 
         <div class="mt-2 text-small text-secondary" style="text-align:center;">
-          <p style="margin-bottom:0.4rem;">New citizen? <a href="/register"><strong>Create Account</strong></a></p>
-          <p class="text-xs text-muted" style="margin:0;">Forgot your password or need officer/admin assistance? Visit <a href="/contact">Help &amp; Support</a>.</p>
+          <p style="margin-bottom:0.4rem;"><a href="/forgot-password" data-i18n="login_forgot_link"><strong>Forgot Password?</strong></a></p>
+          <p style="margin-bottom:0.4rem;">New citizen? <a href="/register"><strong data-i18n="btn_register">Create Account</strong></a></p>
+          <p class="text-xs text-muted" style="margin:0;">Need officer/admin assistance? Visit <a href="/contact" data-i18n="nav_help">Help &amp; Support</a>.</p>
         </div>
       </div>
     </div>
@@ -46,6 +47,8 @@
   <script src="/static/js/api.js"></script>
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/i18n_citizen_pack.js"></script>
+  <script src="/static/js/i18n_enhancements.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
     SMX_LAYOUT.renderPublicHeader('/login');

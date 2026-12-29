@@ -460,6 +460,22 @@ const SMX_UTILS = (() => {
     });
   }
 
+  function validateGmailAddress(raw) {
+    const cleaned = String(raw || '').trim().toLowerCase();
+    if (!cleaned || /\s/.test(cleaned)) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('gmail_invalid', 'Enter a valid Gmail address.') };
+    }
+    const base = validateEmailAddress(cleaned, { required: true });
+    if (!base.ok) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('gmail_invalid', 'Enter a valid Gmail address.') };
+    }
+    const [local, domain] = cleaned.split('@');
+    if (domain !== 'gmail.com' || local.length < 3 || local.length > 64) {
+      return { ok: false, value: cleaned, error: _nameErrMsg('gmail_invalid', 'Enter a valid Gmail address.') };
+    }
+    return { ok: true, value: cleaned, error: '' };
+  }
+
   function initCascadingLocation(opts) {
     const stateSel = document.getElementById(opts.stateId);
     const distSel = document.getElementById(opts.districtId);
@@ -479,7 +495,7 @@ const SMX_UTILS = (() => {
     let hasVillages = false;
     let selectedRegionId = initial.region_id || null;
 
-    const _ltr = (k, fb, vars) => (typeof SMX_I18N !== 'undefined' && document.body && document.body.dataset.portal === 'citizen') ? SMX_I18N.t(k, fb, vars) : (vars ? Object.entries(vars).reduce((s, [a, b]) => s.replace(new RegExp(`\\{${a}\\}`, 'g'), String(b)), fb) : fb);
+    const _ltr = (k, fb, vars) => (typeof SMX_I18N !== 'undefined' && !SMX_I18N.isEnglishOnlyPortal()) ? SMX_I18N.t(k, fb, vars) : (vars ? Object.entries(vars).reduce((s, [a, b]) => s.replace(new RegExp(`\\{${a}\\}`, 'g'), String(b)), fb) : fb);
 
     function setLoading(busy, msg = _ltr('loading_text', 'Loading location data…')) {
       if (!loadingEl) return;
@@ -536,12 +552,12 @@ const SMX_UTILS = (() => {
 
     async function loadStates(preserveSelection = false) {
       showError('');
-      setLoading(true, 'Loading states…');
-      resetSelect(stateSel, 'Loading states…', true);
-      resetSelect(distSel, 'Select state first', true);
-      resetSelect(mandalSel, 'Select district first', true);
-      resetSelect(villageSel, 'Select mandal first', true);
-      mandalSel.required = true;
+      setLoading(true, _ltr('loading_text', 'Loading states…'));
+      resetSelect(stateSel, _ltr('loading_text', 'Loading states…'), true);
+      resetSelect(distSel, _ltr('loc_select_state_first', 'Select state first'), true);
+      resetSelect(mandalSel, _ltr('loc_select_dist_first', 'Select district first'), true);
+      resetSelect(villageSel, _ltr('loc_select_mandal_first', 'Select mandal first'), true);
+      mandalSel.required = false;
       villageSel.required = false;
       hasMandals = false;
       hasVillages = false;
@@ -555,7 +571,7 @@ const SMX_UTILS = (() => {
           setLoading(false);
           return;
         }
-        stateSel.innerHTML = '<option value="">Select State</option>' +
+        stateSel.innerHTML = `<option value="">${esc(_ltr('loc_select_state', 'Select State'))}</option>` +
           states.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
         stateSel.disabled = false;
 
@@ -576,34 +592,42 @@ const SMX_UTILS = (() => {
 
     async function loadDistricts(stateName, applyInitial = false) {
       showError('');
-      resetSelect(distSel, 'Loading districts…', true);
-      resetSelect(mandalSel, 'Select district first', true);
-      resetSelect(villageSel, 'Select mandal first', true);
+      districts = [];
+      mandals = [];
+      villages = [];
+      resetSelect(distSel, _ltr('loading_text', 'Loading districts…'), true);
+      resetSelect(mandalSel, _ltr('loc_select_dist_first', 'Select district first'), true);
+      resetSelect(villageSel, _ltr('loc_select_mandal_first', 'Select mandal first'), true);
       hasMandals = false;
       hasVillages = false;
+      mandalSel.required = false;
+      villageSel.required = false;
       updateBadge(null);
       if (!stateName) {
-        resetSelect(distSel, 'Select state first', true);
+        resetSelect(distSel, _ltr('loc_select_state_first', 'Select state first'), true);
         return;
       }
-      setLoading(true, `Loading districts for ${stateName}…`);
+      setLoading(true, _ltr('loading_text', `Loading districts for ${stateName}…`));
       try {
         districts = await SMX_API.get(`/api/locations/districts?state=${encodeURIComponent(stateName)}`);
         if (!Array.isArray(districts) || !districts.length) {
           resetSelect(distSel, 'No districts available for this state', true);
-          showError(`No districts are configured for ${stateName}.`);
           return;
         }
-        distSel.innerHTML = '<option value="">Select District</option>' +
-          districts.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+        distSel.innerHTML = `<option value="">${esc(_ltr('loc_select_district', 'Select District'))}</option>` +
+          districts.map((d) => `<option value="${esc(d.code || d.id)}">${esc(d.name)}</option>`).join('');
         distSel.disabled = false;
 
-        if (applyInitial && initial.district_id) {
-          const match = districts.find((d) => String(d.id) === String(initial.district_id));
+        if (applyInitial && (initial.district_code || initial.district_name || initial.district_id)) {
+          const match = districts.find((d) =>
+            (initial.district_code && d.code === initial.district_code) ||
+            (initial.district_name && d.name.toLowerCase() === String(initial.district_name).toLowerCase()) ||
+            (initial.district_id && String(d.id) === String(initial.district_id))
+          );
           if (match) {
-            distSel.value = String(match.id);
+            distSel.value = match.code || String(match.id);
             updateBadge(match.region_id);
-            await loadMandals(match.id, true);
+            await loadMandals(distSel.value, true);
           }
         }
       } catch {
@@ -614,41 +638,50 @@ const SMX_UTILS = (() => {
       }
     }
 
-    async function loadMandals(districtId, applyInitial = false) {
+    async function loadMandals(districtCode, applyInitial = false) {
       showError('');
-      resetSelect(mandalSel, 'Loading mandals…', true);
-      resetSelect(villageSel, 'Select mandal first', true);
+      mandals = [];
+      villages = [];
+      resetSelect(mandalSel, _ltr('loading_text', 'Loading mandals…'), true);
+      resetSelect(villageSel, _ltr('loc_select_mandal_first', 'Select mandal first'), true);
       hasMandals = false;
       hasVillages = false;
-      if (!districtId) {
-        resetSelect(mandalSel, 'Select district first', true);
+      mandalSel.required = false;
+      villageSel.required = false;
+      if (!districtCode) {
+        resetSelect(mandalSel, _ltr('loc_select_dist_first', 'Select district first'), true);
         updateBadge(null);
         return;
       }
-      const distObj = districts.find((d) => String(d.id) === String(districtId));
+      const distObj = districts.find((d) => String(d.code || d.id) === String(districtCode));
       updateBadge(distObj ? distObj.region_id : initial.region_id);
-      setLoading(true, 'Loading mandals / municipalities…');
+      setLoading(true, _ltr('loading_text', 'Loading mandals / municipalities…'));
       try {
-        mandals = await SMX_API.get(`/api/locations/mandals?district_id=${encodeURIComponent(districtId)}`);
+        const qs = `state=${encodeURIComponent(stateSel.value || '')}&district_code=${encodeURIComponent(districtCode)}`;
+        mandals = await SMX_API.get(`/api/locations/mandals?${qs}`);
         if (!Array.isArray(mandals) || !mandals.length) {
           hasMandals = false;
           mandalSel.required = false;
-          resetSelect(mandalSel, 'Not applicable for this district', true);
-          resetSelect(villageSel, 'Not applicable', true);
+          resetSelect(mandalSel, 'Not in dataset — enter locality below', true);
+          resetSelect(villageSel, 'Enter street/locality below', true);
           villageSel.required = false;
           return;
         }
         hasMandals = true;
         mandalSel.required = true;
-        mandalSel.innerHTML = '<option value="">Select Mandal / Municipality</option>' +
-          mandals.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+        mandalSel.innerHTML = `<option value="">${esc(_ltr('loc_select_mandal', 'Select Mandal / Municipality'))}</option>` +
+          mandals.map((m) => `<option value="${esc(m.code || m.id)}">${esc(m.name)}</option>`).join('');
         mandalSel.disabled = false;
 
-        if (applyInitial && initial.mandal_id) {
-          const match = mandals.find((m) => String(m.id) === String(initial.mandal_id));
+        if (applyInitial && (initial.mandal_code || initial.mandal_name || initial.mandal_id)) {
+          const match = mandals.find((m) =>
+            (initial.mandal_code && m.code === initial.mandal_code) ||
+            (initial.mandal_name && m.name.toLowerCase() === String(initial.mandal_name).toLowerCase()) ||
+            (initial.mandal_id && String(m.id) === String(initial.mandal_id))
+          );
           if (match) {
-            mandalSel.value = String(match.id);
-            await loadVillages(match.id, true);
+            mandalSel.value = match.code || String(match.id);
+            await loadVillages(mandalSel.value, true);
           }
         }
       } catch {
@@ -659,18 +692,20 @@ const SMX_UTILS = (() => {
       }
     }
 
-    async function loadVillages(mandalId, applyInitial = false) {
+    async function loadVillages(mandalCode, applyInitial = false) {
       showError('');
-      resetSelect(villageSel, 'Loading localities…', true);
+      villages = [];
+      resetSelect(villageSel, _ltr('loading_text', 'Loading localities…'), true);
       hasVillages = false;
       villageSel.required = false;
-      if (!mandalId) {
-        resetSelect(villageSel, 'Select mandal first', true);
+      if (!mandalCode) {
+        resetSelect(villageSel, _ltr('loc_select_mandal_first', 'Select mandal first'), true);
         return;
       }
-      setLoading(true, 'Loading villages / localities…');
+      setLoading(true, _ltr('loading_text', 'Loading villages / localities…'));
       try {
-        villages = await SMX_API.get(`/api/locations/villages?mandal_id=${encodeURIComponent(mandalId)}`);
+        const qs = `state=${encodeURIComponent(stateSel.value || '')}&district_code=${encodeURIComponent(distSel.value || '')}&mandal_code=${encodeURIComponent(mandalCode)}`;
+        villages = await SMX_API.get(`/api/locations/villages?${qs}`);
         if (!Array.isArray(villages) || !villages.length) {
           hasVillages = false;
           villageSel.required = false;
@@ -678,14 +713,18 @@ const SMX_UTILS = (() => {
           return;
         }
         hasVillages = true;
-        villageSel.required = true;
-        villageSel.innerHTML = '<option value="">Select Village / Locality</option>' +
-          villages.map((v) => `<option value="${v.id}">${esc(v.name)}${v.pincode ? ' (' + esc(v.pincode) + ')' : ''}</option>`).join('');
+        villageSel.required = false;
+        villageSel.innerHTML = `<option value="">${esc(_ltr('loc_select_village', 'Select Village / Locality'))}</option>` +
+          villages.map((v) => `<option value="${esc(v.code || v.id)}">${esc(v.name)}${v.pincode ? ' (' + esc(v.pincode) + ')' : ''}</option>`).join('');
         villageSel.disabled = false;
 
-        if (applyInitial && initial.village_id) {
-          const match = villages.find((v) => String(v.id) === String(initial.village_id));
-          if (match) villageSel.value = String(match.id);
+        if (applyInitial && (initial.village_code || initial.village_name || initial.village_id)) {
+          const match = villages.find((v) =>
+            (initial.village_code && v.code === initial.village_code) ||
+            (initial.village_name && v.name.toLowerCase() === String(initial.village_name).toLowerCase()) ||
+            (initial.village_id && String(v.id) === String(initial.village_id))
+          );
+          if (match) villageSel.value = match.code || String(match.id);
         }
       } catch {
         resetSelect(villageSel, 'Unable to load villages', true);
@@ -700,7 +739,7 @@ const SMX_UTILS = (() => {
     mandalSel.addEventListener('change', () => loadVillages(mandalSel.value, false));
     villageSel.addEventListener('change', () => {
       if (!pincodeEl || pincodeEl.value.trim()) return;
-      const vObj = villages.find((v) => String(v.id) === String(villageSel.value));
+      const vObj = villages.find((v) => String(v.code || v.id) === String(villageSel.value));
       if (vObj && vObj.pincode) pincodeEl.value = vObj.pincode;
     });
 
@@ -710,56 +749,46 @@ const SMX_UTILS = (() => {
       ready,
       reload: () => loadStates(false),
       async applySelection(sel = {}) {
-        const matchOptionByText = (selectEl, text) => {
+        const matchExact = (selectEl, text) => {
           if (!text) return '';
           const target = String(text).trim().toLowerCase();
           const opts = Array.from(selectEl.options);
           const exact = opts.find(o => o.value && o.textContent.trim().toLowerCase() === target);
-          if (exact) return exact.value;
-          const partial = opts.find(o => {
-            if (!o.value) return false;
-            const ot = o.textContent.trim().toLowerCase();
-            return ot.includes(target) || target.includes(ot);
-          });
-          return partial ? partial.value : '';
+          return exact ? exact.value : '';
         };
 
         await ready;
         const result = { stateMatched: false, districtMatched: false, mandalMatched: false, villageMatched: false };
 
         if (sel.state_name) {
-          const sv = matchOptionByText(stateSel, sel.state_name);
+          const sv = matchExact(stateSel, sel.state_name);
           if (sv) {
             stateSel.value = sv;
             result.stateMatched = true;
             await loadDistricts(sv, false);
           }
         }
-        if (result.stateMatched && (sel.matched_district_id || sel.district_name)) {
-          let dv = sel.matched_district_id ? String(sel.matched_district_id) : '';
-          if (dv && !Array.from(distSel.options).some(o => o.value === dv)) dv = '';
-          if (!dv && sel.district_name) dv = matchOptionByText(distSel, sel.district_name);
-          if (dv) {
+        // Only select district when backend matched against authoritative LGD code/name
+        if (result.stateMatched && sel.matched_district_code) {
+          const dv = String(sel.matched_district_code);
+          if (Array.from(distSel.options).some(o => o.value === dv)) {
             distSel.value = dv;
             result.districtMatched = true;
             await loadMandals(dv, false);
           }
         }
-        if (result.districtMatched && (sel.matched_mandal_id || sel.mandal_name) && hasMandals) {
-          let mv = sel.matched_mandal_id ? String(sel.matched_mandal_id) : '';
-          if (mv && !Array.from(mandalSel.options).some(o => o.value === mv)) mv = '';
-          if (!mv && sel.mandal_name) mv = matchOptionByText(mandalSel, sel.mandal_name);
-          if (mv) {
+        // NEVER pick an unrelated mandal! Only select when backend verified exact LGD match inside this district.
+        if (result.districtMatched && sel.matched_mandal_code && hasMandals) {
+          const mv = String(sel.matched_mandal_code);
+          if (Array.from(mandalSel.options).some(o => o.value === mv)) {
             mandalSel.value = mv;
             result.mandalMatched = true;
             await loadVillages(mv, false);
           }
         }
-        if (result.mandalMatched && (sel.matched_village_id || sel.village_name) && hasVillages) {
-          let vv = sel.matched_village_id ? String(sel.matched_village_id) : '';
-          if (vv && !Array.from(villageSel.options).some(o => o.value === vv)) vv = '';
-          if (!vv && sel.village_name) vv = matchOptionByText(villageSel, sel.village_name);
-          if (vv) {
+        if (result.mandalMatched && sel.matched_village_code && hasVillages) {
+          const vv = String(sel.matched_village_code);
+          if (Array.from(villageSel.options).some(o => o.value === vv)) {
             villageSel.value = vv;
             result.villageMatched = true;
           }
@@ -770,11 +799,18 @@ const SMX_UTILS = (() => {
         return result;
       },
       getSelection() {
+        const dObj = districts.find((d) => String(d.code || d.id) === String(distSel.value));
+        const mObj = mandals.find((m) => String(m.code || m.id) === String(mandalSel.value));
+        const vObj = villages.find((v) => String(v.code || v.id) === String(villageSel.value));
         return {
+          country: 'India',
           state_name: stateSel.value || null,
-          district_id: distSel.value ? parseInt(distSel.value, 10) : null,
-          mandal_id: mandalSel.value ? parseInt(mandalSel.value, 10) : null,
-          village_id: villageSel.value ? parseInt(villageSel.value, 10) : null,
+          district_code: dObj ? (dObj.code || null) : (distSel.value || null),
+          district_name: dObj ? dObj.name : null,
+          mandal_code: mObj ? (mObj.code || null) : (mandalSel.value || null),
+          mandal_name: mObj ? mObj.name : null,
+          village_code: vObj ? (vObj.code || null) : (villageSel.value || null),
+          village_name: vObj ? vObj.name : null,
           region_id: selectedRegionId ? parseInt(selectedRegionId, 10) : null,
           hasMandals,
           hasVillages,
@@ -783,5 +819,5 @@ const SMX_UTILS = (() => {
     };
   }
 
-  return { esc, formatDate, formatShortDate, statusBadge, citizenStatusBadge, priorityBadge, toast, getQueryParam, getPathId, formatBytes, engineBadge, makeBarChart, makeDoughnutChart, makeLineChart, initPasswordToggles, initCascadingLocation, normalizePersonName, validatePersonName, validateIndianMobile, validateEmailAddress, showFieldError, attachNameValidation, attachMobileValidation, attachEmailValidation };
+  return { esc, formatDate, formatShortDate, statusBadge, citizenStatusBadge, priorityBadge, toast, getQueryParam, getPathId, formatBytes, engineBadge, makeBarChart, makeDoughnutChart, makeLineChart, initPasswordToggles, initCascadingLocation, normalizePersonName, validatePersonName, validateIndianMobile, validateEmailAddress, validateGmailAddress, showFieldError, attachNameValidation, attachMobileValidation, attachEmailValidation };
 })();

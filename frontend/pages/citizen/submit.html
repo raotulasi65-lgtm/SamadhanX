@@ -132,6 +132,7 @@
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
   <script src="/static/js/i18n_citizen_pack.js"></script>
+  <script src="/static/js/i18n_enhancements.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
     (async () => {
@@ -354,7 +355,8 @@
           document.getElementById('lng_val').value = '';
 
           const uncertain = resp.status === 'Awaiting Admin Review' || !resp.department_id;
-          const deptName = resp.department_name || '';
+          const deptNameRaw = resp.department_name || '';
+          const deptName = SMX_I18N.deptLabel ? SMX_I18N.deptLabel(deptNameRaw) : deptNameRaw;
           const msg = uncertain
             ? tr('sent_for_verification', 'Your complaint has been sent for department verification.')
             : tr('directed_to', `Your complaint has been directed to the ${deptName}.`, { dept: deptName });

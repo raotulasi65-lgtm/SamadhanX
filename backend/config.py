@@ -62,6 +62,22 @@ class Settings:
     DISTRICT_VOLUME_ALERT_THRESHOLD: int = int(os.getenv("DISTRICT_VOLUME_ALERT_THRESHOLD", "10"))
     DELAYED_ALERT_THRESHOLD: int = int(os.getenv("DELAYED_ALERT_THRESHOLD", "3"))
 
+    # Real Gmail OTP / Verification Link delivery (never hardcode credentials)
+    APP_BASE_URL: str = os.getenv("APP_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+    SMTP_HOST: str = os.getenv("SMTP_HOST", "").strip()
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USERNAME: str = os.getenv("SMTP_USERNAME", "").strip()
+    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
+    SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "true").lower() in ("1", "true", "yes")
+    SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "").strip()
+    SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "SAMADHANX").strip()
+    RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "").strip()
+    GMAIL_VERIFICATION_REQUIRED: bool = os.getenv("GMAIL_VERIFICATION_REQUIRED", "true").lower() in ("1", "true", "yes")
+    OTP_EXPIRE_MINUTES: int = int(os.getenv("OTP_EXPIRE_MINUTES", "10"))
+    OTP_RESEND_COOLDOWN_SECONDS: int = int(os.getenv("OTP_RESEND_COOLDOWN_SECONDS", "60"))
+    OTP_MAX_ATTEMPTS: int = int(os.getenv("OTP_MAX_ATTEMPTS", "5"))
+    OTP_MAX_RESENDS_PER_HOUR: int = int(os.getenv("OTP_MAX_RESENDS_PER_HOUR", "5"))
+
 
 settings = Settings()
 settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)

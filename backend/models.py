@@ -58,6 +58,8 @@ class User(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     is_demo = Column(Boolean, default=False, nullable=False)
     must_change_password = Column(Boolean, default=False, nullable=False)
+    is_email_verified = Column(Boolean, default=False, nullable=False)
+    email_verified_at = Column(DateTime, nullable=True)
     preferred_language = Column(String(20), default="en", nullable=False)
     consent_accepted = Column(Boolean, default=False, nullable=False)
     consent_accepted_at = Column(DateTime, nullable=True)
@@ -641,3 +643,22 @@ class SystemSetting(Base):
     description = Column(String(255), nullable=True)
     updated_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class EmailVerificationOTP(Base):
+    __tablename__ = "email_verification_otps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String(255), index=True, nullable=False)
+    purpose = Column(String(40), index=True, nullable=False, default="registration")  # registration, password_reset
+    otp_hash = Column(String(128), nullable=False)
+    link_token_hash = Column(String(128), index=True, nullable=True)
+    expires_at = Column(DateTime, nullable=False)
+    attempts = Column(Integer, default=0, nullable=False)
+    max_attempts = Column(Integer, default=5, nullable=False)
+    resend_count = Column(Integer, default=0, nullable=False)
+    last_sent_at = Column(DateTime, default=utcnow, nullable=False)
+    verified_at = Column(DateTime, nullable=True)
+    consumed_at = Column(DateTime, nullable=True)
+    ip_address = Column(String(60), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)

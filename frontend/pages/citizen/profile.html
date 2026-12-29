@@ -87,6 +87,7 @@
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
   <script src="/static/js/i18n_citizen_pack.js"></script>
+  <script src="/static/js/i18n_enhancements.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
     (async () => {
@@ -141,9 +142,12 @@
             preferred_language: chosenLang,
             region_id: loc.region_id,
             state_name: loc.state_name,
-            district_id: loc.district_id,
-            mandal_id: loc.mandal_id,
-            village_id: loc.village_id,
+            district_code: loc.district_code,
+            district_name: loc.district_name,
+            mandal_code: loc.mandal_code,
+            mandal_name: loc.mandal_name,
+            village_code: loc.village_code,
+            village_name: loc.village_name,
             address: document.getElementById('p-address').value.trim() || null,
           });
           const langChanged = chosenLang !== SMX_I18N.getLang();

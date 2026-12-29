@@ -55,6 +55,7 @@
   <script src="/static/js/utils.js"></script>
   <script src="/static/js/i18n.js"></script>
   <script src="/static/js/i18n_citizen_pack.js"></script>
+  <script src="/static/js/i18n_enhancements.js"></script>
   <script src="/static/js/layout.js"></script>
   <script>
     (async () => {
@@ -91,7 +92,7 @@
                       <div class="text-small fw-600">${SMX_UTILS.esc(c.title || tr('col_your_complaint', 'Complaint'))}</div>
                       <div class="text-xs text-muted">${SMX_UTILS.esc(c.original_description_preview || c.summary)}</div>
                     </td>
-                    <td class="text-small">${SMX_UTILS.esc(c.department_name)}</td>
+                    <td class="text-small">${SMX_UTILS.esc(SMX_I18N.deptLabel ? SMX_I18N.deptLabel(c.department_name) : c.department_name)}</td>
                     <td class="text-xs">${SMX_UTILS.esc(c.village_name || c.location_text || c.region_name || '—')}</td>
                     <td class="text-xs">${SMX_UTILS.formatShortDate(c.estimated_resolution_date || c.due_date)}</td>
                     <td>${SMX_UTILS.citizenStatusBadge(c)}${c.reopen_count ? ` <span class="badge badge-danger">${SMX_UTILS.esc(tr('reopened', 'Reopened'))}</span>` : ''}</td>

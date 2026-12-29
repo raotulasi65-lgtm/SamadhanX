@@ -90,9 +90,9 @@
             <div class="detail-grid">
               <div>
                 <div class="card mb-2">
-                  <h3>Original Complaint (${SMX_UTILS.esc(c.submitted_language_name || 'English')})</h3>
+                  <h3>Citizen Complaint</h3>
                   <div class="original-text-box mt-1">${SMX_UTILS.esc(c.original_description)}</div>
-                  ${c.translated_description ? `<div class="mt-2" style="background:#f8fafc;border:1px solid var(--border);padding:0.65rem 0.85rem;border-radius:5px;"><div class="text-xs fw-600 text-muted">English Translation:</div><div class="text-small mt-1">${SMX_UTILS.esc(c.translated_description)}</div></div>` : ''}
+                  ${c.translated_description ? `<div class="mt-2" style="background:#f8fafc;border:1px solid var(--border);padding:0.65rem 0.85rem;border-radius:5px;"><div class="text-xs fw-600 text-muted">Translated Summary:</div><div class="text-small mt-1">${SMX_UTILS.esc(c.translated_description)}</div></div>` : ''}
                   <div class="grid-2 mt-2 text-small">
                     <div><span class="text-muted">Citizen:</span> <strong>${SMX_UTILS.esc(c.citizen_name || '—')}</strong></div>
                     <div><span class="text-muted">Contact:</span> <strong>${SMX_UTILS.esc(c.contact_phone || c.citizen_mobile || c.contact_email || '—')}</strong></div>
